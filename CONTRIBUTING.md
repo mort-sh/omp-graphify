@@ -43,6 +43,7 @@ trailer would survive them. CI rejects a pull request whose title or commit subj
   `.config/release.json`; run the same command before you push. **omp integration** must pass too (below).
 - A change users can see adds a line under `## Unreleased` in `CHANGELOG.md`, written for users: what changed for them,
   not how.
+- Regenerate the README pictures with `bun run screenshots` when what omp shows, or text the pictures quote, changes.
 
 ## Integration with omp
 

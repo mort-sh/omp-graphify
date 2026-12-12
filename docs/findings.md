@@ -102,7 +102,29 @@ What a miss looks like to an extension (omp run; these shapes are what `outcomeO
 | `read` tool, missing path | error; text `Path '…' not found` |
 | `grep` tool, missing path | error; text `Path not found: …` |
 | `bash` running `grep`/`rg` | error; text `(no output)` then `[exit code 1]`; `details.exitCode` is 1 |
-| `bash` running `find` | not an error; text `(no output, exit code 0)` |
+| `bash` running `find` | not an error; text `(no output, exit code 0)`; no `details.exitCode` |
+
+An empty result is not always a miss. These cases were found in review and reproduced against the fixture graph; each
+now reads as "says nothing about the name":
+
+| Result | Why it is not a miss |
+|---|---|
+| `grep -q`, `rg ... > file`, `rg -l ... \| xargs ...`, `find ... -delete` print nothing | The search found something and the output went elsewhere. A pipe into `head`, `tail`, `sort` and the like still counts. |
+| `grep` tool: `No more results (… skip=N is past the end)` | A page past the end of results that exist. |
+| any tool with `details.timedOut` | The search did not finish. |
+
+And a miss is not always a wrong guess. Only a search of the tree for a name counts toward `threshold`:
+
+| Lookup that finds nothing | Close names appended | Counts |
+|---|---|---|
+| `grep`, `glob`, shell search with a name in it | yes | yes |
+| `read` of a path that is not there | yes | no: three optional config files are not three wrong guesses |
+| `grep` of one file | yes | no: an answer about that file |
+| a pattern with no name in it (`**/*.test.ts`) | nothing to suggest | no |
+| a name the graph has only from a file edited since the last update | no | no: the edit may have removed it, and "no matches" is then correct |
+
+A subagent omp restricts to other tools keeps the extension's hooks but cannot call `code_graph` (read: omp's
+`sdk.ts` and `task/structured-subagent.ts`; not run). It gets the close names, never the instruction or the pause.
 
 ## The ways into omp that were tried
 
@@ -129,6 +151,23 @@ listing `graphify-out/` removes them (0 lines) and git still sees the directory,
 graph and ignoring it stays the user's. `/graphify init` adds that line when git does not ignore the directory.
 Verified by: omp run, both ways.
 
+`init` asks git about `graphify-out/graph.json`, not the directory: `git check-ignore graphify-out` exits 1 for a
+`graphify-out/` pattern while the directory does not exist yet. Verified by: run.
+
+## When a graph is stale
+
+graphify 0.9.129 does not rewrite `graph.json` when an update changed nothing in the graph ("none of the N scanned
+files differ from the last build"): its modification time and `built_at_commit` stay where they were, also with
+`--force`. Verified by: run (a commit of a non-code file, then `graphify update .`). So the file alone cannot say that
+a graph is current: judged by it, every commit that leaves the graph unchanged would start an update at every session
+start, for ever. The extension records each successful update (start time and `HEAD`) in
+`omp-graphify-state.json` in omp's agent directory, and a graph is stale only when `HEAD` is neither the commit in the
+graph nor the recorded one, or a changed file is newer than both the graph and the recorded update.
+
+`git status --porcelain` names files from the top of the repository whatever the working directory (run). With a
+graph in a package directory the extension takes the directory's place in the repository from
+`git rev-parse --show-prefix` and looks only at files below it.
+
 ## Decisions
 
 | Question | Decision | Because |
@@ -138,6 +177,8 @@ Verified by: omp run, both ways.
 | What do three misses do? | One instruction to use `query`; a pause in `strict` mode. | The misses the index cannot fix are missing concepts, which `query` handles. |
 | Index or CLI in hooks? | In-process index. | 0.05 to 4 ms against 0.1 to 3 s. |
 | When to update? | Session start on a stale graph; after turns that edited code; never blocking. | 32 s incremental updates on a large repository. |
+| What counts toward the threshold? | Searches of the tree for a name; not missing files, one-file greps or output sent elsewhere. | A correct "nothing there" is not a wrong guess. |
+| Which paths does the model get? | Relative to the session's directory in notes; the tool says where its paths start. | The graph's root is not always where omp runs. |
 | Default tool surface? | Top-level. | 310 tokens buys a tool the model sees without being told; `surface shell` is the 15-token alternative. |
 | Hard redirect of shell searches? | Opt-in rule. | A static rule cannot know whether there is a graph. |
 
