@@ -14,6 +14,9 @@
   <img src="docs/images/hero.svg" alt="An omp session asked where the pane gets opened. A shell rg for open_pane exits 1 with no output, and under it the extension's note lists the graph's close names: src/launch.ts:20 openPane() with 4 uses, and tests/launch.ts:3 checkOpenPane(). The model then calls the Code graph tool with op callers and target openPane, gets src/app.ts:5 startApp() and tests/launch.ts:4 checkOpenPane(), and answers. The status line ends with graph 19." width="809">
 </p>
 
+In the session above the model guessed `open_pane`. The search found nothing, the graph knew the name as `openPane`,
+and the next call went straight to its callers.
+
 graphify turns a repository into a graph of its files, symbols, calls and imports. This extension puts that graph where
 the agent already works, instead of leaving it as a CLI the model has to remember.
 
@@ -23,9 +26,6 @@ the agent already works, instead of leaving it as a CLI the model has to remembe
 | **Search recovery** | When omp's `grep`, `glob`, `read`, or a `grep`/`rg`/`find` run through `bash` finds nothing, the graph's closest names are appended to the result. After three misses in a row the model is told to describe what it wants to the graph instead of guessing again. |
 | **Background updates** | The graph is rebuilt in the background when a session starts on a stale graph and after turns that edited code. No model is involved and no turn waits for it. |
 | **`/graphify`** | Build the graph, update it, install graphify's git hooks, change settings, ask the graph yourself. |
-
-In the session above the model guessed `open_pane`. The search found nothing, the graph knew the name as `openPane`,
-and the next call went straight to its callers.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/mort-sh/branding/refs/heads/main/Icons/icon_med@0.25x.png" alt="" width="24">
