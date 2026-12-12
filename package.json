@@ -2,7 +2,7 @@
   "type": "module",
   "name": "omp-graphify",
   "version": "0.0.0",
-  "description": "graphify integration for omp",
+  "description": "graphify code knowledge graph for omp: a code_graph tool, graph-backed recovery for failed searches, background graph updates and /graphify",
   "license": "MIT",
   "author": "mort-sh",
   "scripts": {
@@ -17,7 +17,28 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.14",
+    "@oh-my-pi/pi-coding-agent": "^19.5.1",
     "@types/bun": "^1.4.2",
     "typescript": "^7.0.2"
-  }
+  },
+  "peerDependencies": {
+    "@oh-my-pi/pi-coding-agent": "^19"
+  },
+  "omp": {
+    "extensions": [
+      "./src/extension.ts"
+    ]
+  },
+  "files": [
+    "src",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "keywords": [
+    "omp",
+    "oh-my-pi",
+    "extension",
+    "graphify",
+    "knowledge-graph"
+  ]
 }
