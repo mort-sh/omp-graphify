@@ -151,8 +151,20 @@ test("init builds the graph at the repository root, turns the tool on and hides 
 	expect(report[1]).toStartWith("Added graphify-out/ to .ignore");
 	expect(report[2]).toBe("Keep it current outside omp too with /graphify hooks install.");
 	expect(await fs.readFile(path.join(r.root, ".ignore"), "utf8")).toBe("graphify-out/\n");
+	// .ignore is written before the build: a file newer than the graph would make it look out of date at once.
+	const order = r.calls.map(call => call.args[0]);
+	expect(order.indexOf("check-ignore")).toBeLessThan(order.indexOf("update"));
 	expect(r.app.cache.peek(r.root)?.index.stats.nodes).toBe(19);
 	expect(r.seen).toEqual({ synced: 1, refreshed: 1 });
+});
+
+test("init with surface shell says the tool is top-level until the next session", async () => {
+	const r = await rig();
+	r.app.settings.surface = "shell";
+	await r.command("init");
+	expect(r.said[1]!.text.split("\n")).toContain(
+		"code_graph is a top-level tool for the rest of this session and a bash command from the next.",
+	);
 });
 
 test("init --hooks installs graphify's git hooks; a failed build is reported", async () => {
@@ -254,9 +266,19 @@ test("rule on writes the project rule only when there is a graph; rule off remov
 	await r.command("rule off");
 	expect(r.said[4]?.text).toBe("graphify search rule: already off.");
 
-	await fs.writeFile(file, "---\ndescription: mine\n---\nhand-written rule\n");
+	const mine = "---\ndescription: mine\n---\nhand-written rule\n";
+	await fs.writeFile(file, mine);
 	await r.command("rule off");
-	expect(await fs.readFile(file, "utf8")).toContain("hand-written rule");
+	expect(await fs.readFile(file, "utf8")).toBe(mine);
+	// Nor does "on" replace a file it did not write, or one of its own that was tuned since.
+	await r.command("rule on");
+	expect(r.said.at(-1)).toMatchObject({ level: "warning", text: expect.stringContaining("was left as it is") });
+	expect(await fs.readFile(file, "utf8")).toBe(mine);
+	const tuned = RULE_TEXT.replace("scope:", "# tuned\nscope:");
+	await fs.writeFile(file, tuned);
+	await r.command("rule on");
+	expect(r.said.at(-1)?.text).toBe(`graphify search rule: already on (${tilde(file)}).`);
+	expect(await fs.readFile(file, "utf8")).toBe(tuned);
 	await r.command("rule sideways");
 	expect(r.said.at(-1)?.level).toBe("error");
 });

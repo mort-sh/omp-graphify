@@ -162,7 +162,7 @@ async function status(cwd: string, app: App, say: Say) {
 		lines.push(
 			`graph: ${tilde(path.join(root, "graphify-out"))} (${count(nodes)} nodes, ${count(edges)} edges, ${count(communities)} communities, ${count(files)} code files)`,
 		);
-		const stale = app.updater.staleReason(root) ?? (await staleness(graph, app.run));
+		const stale = app.updater.staleReason(root) ?? (await staleness(graph, app.run, app.updater.checked(root)));
 		const built = builtAtCommit ? `built at ${builtAtCommit.slice(0, 7)}` : "built outside git";
 		const state = app.updater.running(root) ? "updating now" : stale ? `stale: ${stale}` : "up to date";
 		lines.push(
@@ -187,6 +187,8 @@ async function init(cwd: string, app: App, say: Say, withHooks: boolean) {
 	const version = await graphify(["--version"], cwd, app, 15_000);
 	if (version.missing) return say(INSTALL_HINT, { level: "error" });
 	const root = (await app.rootOf(cwd, true)) ?? (await findProjectRoot(cwd));
+	// Before the build: a file written after it would make the new graph look out of date.
+	const hidden = await hideFromSearch(root, app);
 	say(`graphify: building the code graph in ${tilde(root)} (about a second per 50 files)...`);
 	const result = await app.updater.update(root);
 	if (!result.ok) return say(`graphify: the build failed: ${result.summary}`, { level: "error" });
@@ -196,8 +198,10 @@ async function init(cwd: string, app: App, say: Say, withHooks: boolean) {
 	app.refresh(cwd);
 	const time = took(result.ms);
 	const lines = [`graphify: ${result.summary}${time ? ` in ${time}` : ""}. The ${TOOL_NAME} tool is on.`];
-	const hidden = await hideFromSearch(root, app);
 	if (hidden) lines.push(hidden);
+	// omp mounts a tool that joins a running session at the top level, whatever its load mode.
+	if (app.settings.surface === "shell")
+		lines.push(`${TOOL_NAME} is a top-level tool for the rest of this session and a bash command from the next.`);
 	if (withHooks) {
 		const hook = await graphify(["hook", "install"], root, app);
 		lines.push(
@@ -301,6 +305,13 @@ async function rule(action: string, cwd: string, app: App, say: Say) {
 	if (action === "on") {
 		if (!(await app.rootOf(cwd)))
 			return say("Build the graph first (/graphify init): the rule points the model at it.", { level: "warning" });
+		const existing = await fs.readFile(file, "utf8").catch(() => null);
+		if (existing !== null && !existing.includes(RULE_MARK)) {
+			return say(`graphify: ${tilde(file)} exists and is not this extension's rule; it was left as it is.`, {
+				level: "warning",
+			});
+		}
+		if (existing !== null) return say(`graphify search rule: already on (${tilde(file)}).`);
 		await fs.mkdir(path.dirname(file), { recursive: true });
 		await fs.writeFile(file, RULE_TEXT);
 		return say(
