@@ -2,5 +2,5 @@
 	"name": "omp-graphify",
 	"packageDir": ".",
 	"versionFiles": [],
-	"checks": ["bun run verify"]
+	"checks": ["bun run verify", "bun scripts/screenshots.ts --check"]
 }
