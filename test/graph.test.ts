@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { bareName, findGraphRoot, findProjectRoot, formatHit, GraphCache, GraphIndex } from "../src/graph";
-import { cleanup, FIXTURE_PROJECT, fixtureIndex, fixtureRaw, tempDir, tempProject, writeGraph } from "./helpers";
+import { cleanup, fixtureIndex, fixtureRaw, tempProject, writeGraph } from "./helpers";
 
 afterEach(cleanup);
 
@@ -21,15 +21,10 @@ test("the fixture is what graphify builds from the fixture project", async () =>
 	expect(index.hasFile("README.md")).toBe(false);
 });
 
-test.skipIf(!Bun.which("graphify"))("the installed graphify still names nodes the way the fixture does", async () => {
-	const dir = await tempDir();
-	await fs.cp(FIXTURE_PROJECT, dir, { recursive: true });
-	const built = Bun.spawnSync(["graphify", "update", "."], { cwd: dir });
-	expect(built.exitCode).toBe(0);
-	const fresh = JSON.parse(await fs.readFile(path.join(dir, "graphify-out", "graph.json"), "utf8"));
-	const labels = (raw: any) =>
-		raw.nodes.map((node: any) => `${node.label} ${node.source_file} ${node.source_location}`).sort();
-	expect(labels(fresh)).toEqual(labels(await fixtureRaw()));
+test.skipIf(!Bun.which("graphify"))("the installed graphify still answers the way the fixtures say", () => {
+	const check = Bun.spawnSync(["bun", path.join(import.meta.dir, "..", "scripts", "fixtures.ts"), "--check"]);
+	expect(check.stderr.toString().trim()).toBe("fixtures: up to date");
+	expect(check.exitCode).toBe(0);
 });
 
 test("defs finds a symbol by exact name, by another case, and narrowed by its owner", async () => {

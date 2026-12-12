@@ -1,0 +1,57 @@
+[
+	{
+		"args": [
+			"--version"
+		],
+		"code": 0,
+		"stdout": "graphify 0.9.129\n",
+		"stderr": ""
+	},
+	{
+		"args": [
+			"update",
+			"."
+		],
+		"code": 0,
+		"stdout": "Updating code graph in . (no LLM needed)...\n  AST cache: 0/5 files served from cache (0%); 5 to extract\n[graphify watch] Rebuilt: 19 nodes, 33 edges, 5 communities\n[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out\nCode graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.\nTip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.\n",
+		"stderr": ""
+	},
+	{
+		"args": [
+			"hook",
+			"status"
+		],
+		"code": 0,
+		"stdout": "post-commit: not installed\npost-checkout: not installed\npost-merge: not installed\npost-rewrite: not installed\nmerge driver: not registered\n",
+		"stderr": ""
+	},
+	{
+		"args": [
+			"def",
+			"openPane"
+		],
+		"code": 0,
+		"stdout": "src/launch.ts:20  export function openPane(file: string): string[] {\n",
+		"stderr": ""
+	},
+	{
+		"args": [
+			"callers",
+			"openPane"
+		],
+		"code": 0,
+		"stdout": "src/app.ts:5  startApp()\ntests/launch.ts:4  checkOpenPane()\nrg agrees\n",
+		"stderr": ""
+	},
+	{
+		"args": [
+			"query",
+			"what opens the pane",
+			"--budget",
+			"2000"
+		],
+		"code": 0,
+		"stdout": "Graph: graphify-out/graph.json (19 nodes) | Traversal: BFS depth=2 | Start: ['PaneHost', 'Pane sizing'] | 17 nodes found\n\nNODE PaneHost [src=src/launch.ts loc=L4 community=PaneHost]\nNODE Pane sizing [src=README.md loc=L5 community=Fixture project]\nNODE openPane() [src=src/launch.ts loc=L20 community=openPane]\nNODE .resizePane() [src=src/launch.ts loc=L8 community=PaneHost]\nNODE .closePane() [src=src/launch.ts loc=L12 community=PaneHost]\nNODE checkOpenPane() [src=tests/launch.ts loc=L3 community=openPane]\nNODE src/launch.ts [src=src/launch.ts loc=L1 community=src/launch.ts]\nNODE Fixture project [src=README.md loc=L1 community=Fixture project]\nNODE .constructor() [src=src/launch.ts loc=L5 community=PaneHost]\nNODE app.ts [src=src/app.ts loc=L1 community=app.ts]\nNODE settings.ts [src=src/settings.ts loc=L1 community=src/launch.ts]\nNODE startApp() [src=src/app.ts loc=L4 community=app.ts]\nNODE wtArgv() [src=src/launch.ts loc=L16 community=app.ts]\nNODE loadSettings() [src=src/settings.ts loc=L8 community=src/launch.ts]\nNODE Settings [src=src/settings.ts loc=L1 community=src/launch.ts]\nNODE tests/launch.ts [src=tests/launch.ts loc=L1 community=openPane]\nNODE README.md [src=README.md loc=L1 community=Fixture project]\nEDGE openPane() --calls [EXTRACTED context=call]--> PaneHost at=src/launch.ts:L21\nEDGE src/launch.ts --contains [EXTRACTED]--> PaneHost at=src/launch.ts:L4\nEDGE PaneHost --method [EXTRACTED]--> .closePane() at=src/launch.ts:L12\nEDGE PaneHost --method [EXTRACTED]--> .constructor() at=src/launch.ts:L5\nEDGE PaneHost --method [EXTRACTED]--> .resizePane() at=src/launch.ts:L8\nEDGE Fixture project --contains [EXTRACTED]--> Pane sizing at=README.md:L5\nEDGE startApp() --calls [EXTRACTED context=call]--> openPane() at=src/app.ts:L5\nEDGE openPane() --calls [EXTRACTED context=call]--> loadSettings() at=src/launch.ts:L21\nEDGE openPane() --calls [EXTRACTED context=call]--> wtArgv() at=src/launch.ts:L22\nEDGE checkOpenPane() --calls [EXTRACTED context=call]--> openPane() at=tests/launch.ts:L4\nEDGE app.ts --imports [EXTRACTED context=import]--> openPane() at=src/app.ts:L1\nEDGE tests/launch.ts --imports [EXTRACTED context=import]--> openPane() at=tests/launch.ts:L1\nEDGE src/launch.ts --imports [EXTRACTED context=import]--> loadSettings() at=src/launch.ts:L1\nEDGE src/launch.ts --imports [EXTRACTED context=import]--> Settings at=src/launch.ts:L1\nEDGE app.ts --imports_from [EXTRACTED context=import]--> src/launch.ts at=src/app.ts:L1\nEDGE src/launch.ts --imports_from [EXTRACTED context=import]--> settings.ts at=src/launch.ts:L1\nEDGE tests/launch.ts --imports_from [EXTRACTED context=import]--> src/launch.ts at=tests/launch.ts:L1\nEDGE src/launch.ts --contains [EXTRACTED]--> wtArgv() at=src/launch.ts:L16\nEDGE .constructor() --references [EXTRACTED context=parameter_type]--> Settings at=src/launch.ts:L5\nEDGE README.md --contains [EXTRACTED]--> Fixture project at=README.md:L1\nEDGE app.ts --imports [EXTRACTED context=import]--> wtArgv() at=src/app.ts:L1\nEDGE app.ts --imports_from [EXTRACTED context=import]--> settings.ts at=src/app.ts:L2\nEDGE app.ts --contains [EXTRACTED]--> startApp() at=src/app.ts:L4\nEDGE startApp() --calls [EXTRACTED context=call]--> wtArgv() at=src/app.ts:L6\nEDGE src/launch.ts --contains [EXTRACTED]--> openPane() at=src/launch.ts:L20\nEDGE openPane() --calls [INFERRED context=call]--> .resizePane() at=src/launch.ts:L22\nEDGE settings.ts --contains [EXTRACTED]--> Settings at=src/settings.ts:L1\nEDGE settings.ts --contains [EXTRACTED]--> loadSettings() at=src/settings.ts:L8\nEDGE tests/launch.ts --contains [EXTRACTED]--> checkOpenPane() at=tests/launch.ts:L3\n",
+		"stderr": ""
+	}
+]
