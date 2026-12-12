@@ -1,5 +1,22 @@
 {
 	"$comment": "What bun scripts/omp-integration.ts checks in a real omp session (see that script).",
-	"commands": [],
-	"steps": [{ "call": "read", "arguments": { "path": "README.md" }, "expect": "# omp-integration" }]
+	"setup": "uv tool install graphifyy",
+	"prepare": [
+		"mkdir src && printf 'export function openPane(file: string): string {\\n\\treturn file;\\n}\\n' > src/launch.ts",
+		"graphify update ."
+	],
+	"tools": ["code_graph"],
+	"commands": ["graphify"],
+	"steps": [
+		{ "call": "code_graph", "arguments": { "op": "def", "target": "openPane" }, "expect": "src/launch\\.ts" },
+		{
+			"call": "grep",
+			"arguments": { "pattern": "open_pane" },
+			"expect": "\\[graphify\\] Nothing matched, but the code graph has a close name:\\s+src/launch\\.ts:1 openPane\\(\\)"
+		},
+		{ "call": "code_graph", "arguments": { "op": "def", "target": "open_pane" }, "expect": "Closest names in the graph:\\s+src/launch\\.ts:1 openPane\\(\\)" },
+		{ "tui": "/graphify", "expect": "mode assist \\(threshold 3\\)" },
+		{ "tui": "/graphify config mode strict", "expect": "graphify mode = \"strict\"" },
+		{ "call": "read", "arguments": { "path": "README.md" }, "expect": "# omp-integration" }
+	]
 }
