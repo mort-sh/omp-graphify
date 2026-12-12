@@ -3,6 +3,7 @@
  * a small repository and half a minute on a large one (docs/findings.md), so it always runs in the background, one
  * at a time per graph, and automatic runs wait ten times as long as the last one took.
  */
+import * as fsSync from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { cleanOutput, type Run, rebuiltSummary } from "./cli";
@@ -22,6 +23,55 @@ export interface UpdateResult {
 	missing: boolean;
 }
 
+/**
+ * The last update of a graph that succeeded. graphify leaves `graph.json` alone when a change did not alter the
+ * graph (a comment, a document, a commit of files it had already read), so the file's own time and commit cannot
+ * say that it is current.
+ */
+export interface Checked {
+	/** When that update started: a file changed after it is not in the graph. */
+	at: number;
+	/** HEAD when it started, or null outside git. */
+	head: string | null;
+}
+
+export interface CheckedStore {
+	get(root: string): Checked | null;
+	set(root: string, checked: Checked): void;
+}
+
+const STORE_LIMIT = 200;
+
+/** The records as one JSON file (in omp's agent dir), newest last; an unreadable file is an empty store. */
+export function fileCheckedStore(file: string): CheckedStore {
+	const read = (): Record<string, Checked> => {
+		try {
+			const parsed: unknown = JSON.parse(fsSync.readFileSync(file, "utf8"));
+			return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, Checked>) : {};
+		} catch {
+			return {};
+		}
+	};
+	return {
+		get(root) {
+			const entry = read()[root];
+			return entry && typeof entry.at === "number" ? { at: entry.at, head: entry.head ?? null } : null;
+		},
+		set(root, checked) {
+			const all = read();
+			delete all[root];
+			all[root] = checked;
+			const kept = Object.entries(all).slice(-STORE_LIMIT);
+			try {
+				fsSync.mkdirSync(path.dirname(file), { recursive: true });
+				fsSync.writeFileSync(file, `${JSON.stringify(Object.fromEntries(kept), null, "\t")}\n`);
+			} catch {
+				// A record that cannot be written costs one extra update next session.
+			}
+		},
+	};
+}
+
 interface RootState {
 	running: Promise<UpdateResult> | null;
 	lastMs: number | null;
@@ -29,6 +79,8 @@ interface RootState {
 	lastError: string | null;
 	/** Files this process edited since the last update started, relative to the root. */
 	dirty: Set<string>;
+	/** Files edited while the running update was already reading the tree. */
+	during: Set<string>;
 	/** A stale graph was seen (HEAD moved, or files changed outside this process). */
 	stale: string | null;
 }
@@ -37,6 +89,8 @@ export interface UpdaterDeps {
 	run: Run;
 	bin(): string;
 	now(): number;
+	/** Where successful updates are recorded across sessions. */
+	checked?: CheckedStore;
 	/** Called when an update starts and when it ends. */
 	onChange?(root: string): void;
 }
@@ -49,7 +103,15 @@ export class Updater {
 	private state(root: string): RootState {
 		let state = this.roots.get(root);
 		if (!state) {
-			state = { running: null, lastMs: null, lastEnd: null, lastError: null, dirty: new Set(), stale: null };
+			state = {
+				running: null,
+				lastMs: null,
+				lastEnd: null,
+				lastError: null,
+				dirty: new Set(),
+				during: new Set(),
+				stale: null,
+			};
 			this.roots.set(root, state);
 		}
 		return state;
@@ -67,6 +129,11 @@ export class Updater {
 		return this.roots.get(root)?.lastMs ?? null;
 	}
 
+	/** The last successful update of this graph, by any session. */
+	checked(root: string): Checked | null {
+		return this.deps.checked?.get(root) ?? null;
+	}
+
 	/** Files edited through omp since the graph was last rebuilt. */
 	dirty(root: string): readonly string[] {
 		return [...(this.roots.get(root)?.dirty ?? [])];
@@ -78,7 +145,9 @@ export class Updater {
 		if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return;
 		const normal = relative.replaceAll("\\", "/");
 		if (normal.startsWith("graphify-out/") || normal.startsWith(".git/")) return;
-		this.state(root).dirty.add(normal);
+		const state = this.state(root);
+		state.dirty.add(normal);
+		if (state.running) state.during.add(normal);
 	}
 
 	markStale(root: string, reason: string | null) {
@@ -110,8 +179,10 @@ export class Updater {
 		const started = this.deps.now();
 		// Edits that land while the update runs may be missed by it: keep them for the next one.
 		const covered = new Set(state.dirty);
+		state.during.clear();
 		const args = ["update", ".", ...(options.force ? ["--force"] : [])];
 		const work = (async (): Promise<UpdateResult> => {
+			const head = await this.deps.run("git", ["rev-parse", "HEAD"], { cwd: root, timeoutMs: 5_000 });
 			const result = await this.deps.run(this.deps.bin(), args, { cwd: root, timeoutMs: UPDATE_TIMEOUT_MS });
 			const ms = this.deps.now() - started;
 			const output = cleanOutput(`${result.stdout}\n${result.stderr}`);
@@ -120,8 +191,9 @@ export class Updater {
 			state.lastMs = ms;
 			state.lastEnd = this.deps.now();
 			if (ok) {
-				for (const file of covered) state.dirty.delete(file);
+				for (const file of covered) if (!state.during.has(file)) state.dirty.delete(file);
 				state.stale = null;
+				this.deps.checked?.set(root, { at: started, head: head.code === 0 ? head.stdout.trim() || null : null });
 				state.lastError = null;
 			} else {
 				state.lastError = result.missing
@@ -145,33 +217,40 @@ function lastLine(text: string): string {
 }
 
 /**
- * Why a graph no longer matches the working tree, or null: HEAD is not the commit it was built at, or files git
- * reports as changed are newer than the graph. Edits made through omp are tracked by the updater itself.
+ * Why a graph no longer matches the working tree, or null: HEAD is neither the commit it was built at nor the one
+ * its last update saw, or files git reports as changed are newer than both the graph and that update. Edits made
+ * through omp are tracked by the updater itself.
  */
-export async function staleness(graph: LoadedGraph, run: Run): Promise<string | null> {
-	const head = await run("git", ["rev-parse", "HEAD"], { cwd: graph.root, timeoutMs: 5_000 });
-	if (head.code !== 0) return null;
-	const commit = head.stdout.trim();
+export async function staleness(graph: LoadedGraph, run: Run, checked: Checked | null = null): Promise<string | null> {
+	// `--show-prefix` is where the root sits inside the repository: git names changed files from the top.
+	const where = await run("git", ["rev-parse", "--show-prefix", "HEAD"], { cwd: graph.root, timeoutMs: 5_000 });
+	if (where.code !== 0) return null;
+	const [prefix = "", commit = ""] = where.stdout.split("\n").map(line => line.trim());
 	const built = graph.index.stats.builtAtCommit;
-	if (built && commit && built !== commit) return `built at ${built.slice(0, 7)}, HEAD is ${commit.slice(0, 7)}`;
+	if (built && commit && built !== commit && checked?.head !== commit) {
+		return `built at ${built.slice(0, 7)}, HEAD is ${commit.slice(0, 7)}`;
+	}
 	const status = await run("git", ["status", "--porcelain", "-z", "--untracked-files=normal"], {
 		cwd: graph.root,
 		timeoutMs: 10_000,
 	});
 	if (status.code !== 0) return null;
+	const since = Math.max(graph.mtimeMs, checked?.at ?? 0);
 	let newer = 0;
 	const entries = status.stdout.split("\0");
 	for (let i = 0; i < entries.length; i++) {
 		const entry = entries[i]!;
-		const file = entry.slice(3);
 		// A rename or copy is followed by the path it came from, which carries no status of its own.
-		if (entry[0] === "R" || entry[0] === "C") i++;
+		if (/[RC]/.test(entry.slice(0, 2))) i++;
+		const inRepo = entry.slice(3);
+		if (!inRepo.startsWith(prefix)) continue;
+		const file = inRepo.slice(prefix.length);
 		if (!file || file.startsWith("graphify-out/")) continue;
 		try {
-			if ((await fs.stat(path.join(graph.root, file))).mtimeMs > graph.mtimeMs) newer++;
+			if ((await fs.stat(path.join(graph.root, file))).mtimeMs > since) newer++;
 		} catch {
-			// Deleted since the graph was built.
-			newer++;
+			// Deleted: news only while the graph still has code from it.
+			if (graph.index.hasFile(file)) newer++;
 		}
 	}
 	return newer > 0 ? `${newer} changed ${newer === 1 ? "file is" : "files are"} newer than the graph` : null;

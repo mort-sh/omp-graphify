@@ -3,34 +3,41 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { run as realRun } from "../src/cli";
 import { GraphCache } from "../src/graph";
-import { GAP_FACTOR, MIN_GAP_MS, staleness, Updater } from "../src/updater";
-import { cleanup, fakeRun, fixtureRaw, missing, ok, type Reply, tempProject, writeGraph } from "./helpers";
+import { type Checked, fileCheckedStore, GAP_FACTOR, MIN_GAP_MS, staleness, Updater } from "../src/updater";
+import { cleanup, fakeRun, fixtureRaw, missing, ok, type Reply, tempDir, tempProject, writeGraph } from "./helpers";
 
 afterEach(cleanup);
 
 const REBUILT = "[graphify watch] Rebuilt: 19 nodes, 33 edges, 5 communities\nTip: set GEMINI_API_KEY";
 
-function rig(reply: Reply = () => ok(REBUILT)) {
-	const fake = fakeRun(reply);
+/** `reply` answers graphify; git says HEAD is `head` (or that there is no repository). */
+function rig(reply: Reply = () => ok(REBUILT), head: string | null = null) {
+	const fake = fakeRun(call => {
+		if (call.program === "git") return head ? ok(`${head}\n`) : ok("", 128);
+		return reply(call);
+	});
 	const clock = { now: 1_000 };
 	const changes: string[] = [];
+	const records = new Map<string, Checked>();
 	const updater = new Updater({
 		run: fake.run,
 		bin: () => "graphify",
 		now: () => clock.now,
+		checked: { get: root => records.get(root) ?? null, set: (root, checked) => void records.set(root, checked) },
 		onChange: root => void changes.push(root),
 	});
-	return { ...fake, clock, changes, updater };
+	const graphify = () => fake.calls.filter(call => call.program === "graphify");
+	return { ...fake, graphify, clock, changes, updater };
 }
 
 test("update runs `graphify update .` at the root and reports the counts", async () => {
 	const r = rig();
 	const result = await r.updater.update("/repo");
-	expect(r.calls).toEqual([{ program: "graphify", args: ["update", "."], cwd: "/repo" }]);
+	expect(r.graphify()).toEqual([{ program: "graphify", args: ["update", "."], cwd: "/repo" }]);
 	expect(result).toEqual({ ok: true, summary: "19 nodes, 33 edges, 5 communities", ms: 0, missing: false });
 	expect(r.changes).toEqual(["/repo", "/repo"]);
 	await r.updater.update("/repo", { force: true });
-	expect(r.calls[1]?.args).toEqual(["update", ".", "--force"]);
+	expect(r.graphify()[1]?.args).toEqual(["update", ".", "--force"]);
 });
 
 test("a second update while one runs joins it", async () => {
@@ -49,7 +56,7 @@ test("a second update while one runs joins it", async () => {
 	release();
 	await first;
 	expect(r.updater.running("/repo")).toBe(false);
-	expect(r.calls).toHaveLength(1);
+	expect(r.graphify()).toHaveLength(1);
 });
 
 test("edits are tracked relative to the root; the graph, .git and other trees are not", () => {
@@ -82,6 +89,64 @@ test("a successful update clears what it covered and keeps edits that landed whi
 	await running;
 	expect(r.updater.dirty("/repo")).toEqual(["late.ts"]);
 	expect(r.updater.staleReason("/repo")).toBe("1 file edited since the last update");
+});
+
+test("a file edited again while its update runs stays dirty", async () => {
+	let release!: () => void;
+	const gate = new Promise<void>(resolve => {
+		release = resolve;
+	});
+	const r = rig(async () => {
+		await gate;
+		return ok(REBUILT);
+	});
+	r.updater.markDirty("/repo", "a.ts", "/repo");
+	r.updater.markDirty("/repo", "b.ts", "/repo");
+	const running = r.updater.update("/repo");
+	r.updater.markDirty("/repo", "a.ts", "/repo");
+	release();
+	await running;
+	expect(r.updater.dirty("/repo")).toEqual(["a.ts"]);
+	// The next update covers it from its start.
+	await r.updater.update("/repo");
+	expect(r.updater.dirty("/repo")).toEqual([]);
+});
+
+test("a successful update is recorded with its start and HEAD; a failed one is not", async () => {
+	const head = "c".repeat(40);
+	const r = rig(() => {
+		r.clock.now += 700;
+		return ok("[graphify watch] Incremental: none of the 5 scanned files differ from the last build.");
+	}, head);
+	expect(r.updater.checked("/repo")).toBeNull();
+	expect(await r.updater.update("/repo")).toMatchObject({ ok: true, summary: "graph is up to date" });
+	expect(r.updater.checked("/repo")).toEqual({ at: 1_000, head });
+
+	const outside = rig();
+	await outside.updater.update("/repo");
+	expect(outside.updater.checked("/repo")).toEqual({ at: 1_000, head: null });
+
+	const failing = rig(() => ok("boom", 1), head);
+	await failing.updater.update("/repo");
+	expect(failing.updater.checked("/repo")).toBeNull();
+});
+
+test("the record file survives a restart, keeps the newest roots and shrugs off a damaged file", async () => {
+	const file = path.join(await tempDir(), "deep", "state.json");
+	const store = fileCheckedStore(file);
+	expect(store.get("/repo")).toBeNull();
+	store.set("/repo", { at: 5, head: "abc" });
+	store.set("/other", { at: 6, head: null });
+	expect(fileCheckedStore(file).get("/repo")).toEqual({ at: 5, head: "abc" });
+	expect(fileCheckedStore(file).get("/other")).toEqual({ at: 6, head: null });
+	for (let i = 0; i < 205; i++) store.set(`/many/${i}`, { at: i, head: null });
+	expect(store.get("/repo")).toBeNull();
+	expect(store.get("/many/204")).toEqual({ at: 204, head: null });
+	expect(Object.keys(JSON.parse(await fs.readFile(file, "utf8")))).toHaveLength(200);
+	await fs.writeFile(file, "{ not json");
+	expect(store.get("/many/204")).toBeNull();
+	store.set("/repo", { at: 7, head: null });
+	expect(store.get("/repo")).toEqual({ at: 7, head: null });
 });
 
 test("automatic updates wait ten times the last run, and at least five seconds", async () => {
@@ -215,4 +280,61 @@ test("staleness: files changed before the graph was built do not count, and no g
 	const plain = await tempProject({ graph: true });
 	await fs.rm(path.join(plain, ".git"), { recursive: true });
 	expect(await staleness((await new GraphCache().get(plain))!, fakeRun(() => ok("", 128)).run)).toBeNull();
+});
+
+test("staleness: an update that left the graph file alone still counts as the graph's time and commit", async () => {
+	// graphify does not rewrite graph.json when a commit or an edit changed nothing in the graph.
+	const { root, graph, head } = await repoWithGraph(() => "0123456789abcdef0123456789abcdef01234567");
+	expect(await staleness(graph, realRun, { at: 0, head })).toBeNull();
+	expect(await staleness(graph, realRun, { at: 0, head: "f".repeat(40) })).toMatch(/^built at 0123456/);
+
+	const later = new Date(graph.mtimeMs + 60_000);
+	await fs.writeFile(path.join(root, "notes.md"), "# notes\n");
+	await fs.utimes(path.join(root, "notes.md"), later, later);
+	expect(await staleness(graph, realRun, { at: 0, head })).toBe("1 changed file is newer than the graph");
+	expect(await staleness(graph, realRun, { at: later.getTime(), head })).toBeNull();
+	expect(await staleness(graph, realRun, { at: later.getTime() - 1, head })).toBe(
+		"1 changed file is newer than the graph",
+	);
+});
+
+test("staleness: a deleted file is news only while the graph still has code from it", async () => {
+	const { root, graph } = await repoWithGraph(h => h);
+	await fs.mkdir(path.join(root, "src"));
+	await fs.writeFile(path.join(root, "src", "launch.ts"), "export const x = 1;\n");
+	const before = new Date(graph.mtimeMs - 60_000);
+	await fs.utimes(path.join(root, "src", "launch.ts"), before, before);
+	git(root, "add", ".");
+	await fs.rm(path.join(root, "a.ts"));
+	// a.ts is not in the fixture graph; src/launch.ts is.
+	expect(await staleness(graph, realRun)).toBeNull();
+	await fs.rm(path.join(root, "src", "launch.ts"));
+	expect(await staleness(graph, realRun)).toBe("1 changed file is newer than the graph");
+});
+
+test("staleness: a graph in a package directory reads git's paths from the repository top", async () => {
+	const top = await tempProject();
+	await fs.rm(path.join(top, ".git"), { recursive: true });
+	git(top, "init", "-q");
+	const root = path.join(top, "packages", "web");
+	await fs.mkdir(path.join(root, "src"), { recursive: true });
+	await fs.writeFile(path.join(root, "src", "a.ts"), "export const a = 1;\n");
+	await fs.writeFile(path.join(top, "README.md"), "# top\n");
+	git(top, "add", ".");
+	git(top, "commit", "-q", "-m", "one");
+	const raw = await fixtureRaw();
+	raw.built_at_commit = git(top, "rev-parse", "HEAD").stdout.toString().trim();
+	await writeGraph(root, raw);
+	const graph = (await new GraphCache().get(root))!;
+	// The graph's own untracked directory is not a change.
+	expect(await staleness(graph, realRun)).toBeNull();
+
+	const later = new Date(graph.mtimeMs + 60_000);
+	await fs.writeFile(path.join(top, "README.md"), "# changed outside the package\n");
+	await fs.utimes(path.join(top, "README.md"), later, later);
+	expect(await staleness(graph, realRun)).toBeNull();
+
+	await fs.writeFile(path.join(root, "src", "a.ts"), "export const a = 2;\n");
+	await fs.utimes(path.join(root, "src", "a.ts"), later, later);
+	expect(await staleness(graph, realRun)).toBe("1 changed file is newer than the graph");
 });
