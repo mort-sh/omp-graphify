@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { INSTALL_HINT } from "../src/cli";
+import { INSTALL_HINT, run as realRun } from "../src/cli";
 import {
 	type App,
 	completions,
@@ -193,6 +193,17 @@ test("hideFromSearch leaves a git-ignored graph and an existing entry alone, and
 	expect(await fs.readFile(path.join(root, ".ignore"), "utf8")).toBe("dist\ngraphify-out/\n");
 	expect(await hideFromSearch(root, notIgnored)).toBeNull();
 	expect(await fs.readFile(path.join(root, ".ignore"), "utf8")).toBe("dist\ngraphify-out/\n");
+});
+
+test("hideFromSearch asks real git, before the graph directory exists", async () => {
+	const root = await tempProject();
+	await fs.rm(path.join(root, ".git"), { recursive: true });
+	Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+	expect(await hideFromSearch(root, { run: realRun })).toStartWith("Added graphify-out/ to .ignore");
+	await fs.rm(path.join(root, ".ignore"));
+	await fs.writeFile(path.join(root, ".gitignore"), "graphify-out/\n");
+	expect(await hideFromSearch(root, { run: realRun })).toBeNull();
+	expect(await Bun.file(path.join(root, ".ignore")).exists()).toBe(false);
 });
 
 test("update rebuilds an existing graph and refuses without one", async () => {

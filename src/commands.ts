@@ -220,7 +220,11 @@ async function init(cwd: string, app: App, say: Say, withHooks: boolean) {
  * They honour `.ignore`, which leaves the choice of committing the graph to git alone.
  */
 export async function hideFromSearch(root: string, app: Pick<App, "run">): Promise<string | null> {
-	const ignored = await app.run("git", ["check-ignore", "-q", "graphify-out"], { cwd: root, timeoutMs: 5_000 });
+	// A file inside it, because `graphify-out/` in a .gitignore does not match a directory that is not there yet.
+	const ignored = await app.run("git", ["check-ignore", "-q", "graphify-out/graph.json"], {
+		cwd: root,
+		timeoutMs: 5_000,
+	});
 	if (ignored.code === 0) return null;
 	const file = path.join(root, ".ignore");
 	let current = "";
