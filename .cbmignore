@@ -1,0 +1,7 @@
+# Code graph scope (gitignore syntax): this extension's own code only.
+.claude/
+.omp/
+.codex/
+.agents/
+.config/
+bun.lock

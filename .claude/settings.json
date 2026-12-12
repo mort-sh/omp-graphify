@@ -1,0 +1,71 @@
+{
+	"$schema": "https://json.schemastore.org/claude-code-settings.json",
+	"permissions": {
+		"allow": [
+			"Bash(bun run check)",
+			"Bash(bun run lint)",
+			"Bash(bun run fix)",
+			"Bash(bun run test)",
+			"Bash(bun run verify)",
+			"Bash(bun test:*)",
+			"Bash(cbm search:*)",
+			"Bash(cbm trace_path:*)",
+			"Bash(cbm get_code_snippet:*)",
+			"Bash(cbm get_file_outline:*)",
+			"Bash(cbm get_architecture:*)",
+			"Bash(cbm detect_changes:*)",
+			"Bash(cbm index_status:*)",
+			"Bash(cbm index_repository:*)",
+			"Bash(cbm query:*)",
+			"Bash(cbm names:*)",
+			"Bash(git status:*)",
+			"Bash(git diff:*)",
+			"Bash(git log:*)",
+			"Bash(git-wt list:*)",
+			"Bash(bd ready:*)",
+			"Bash(bd list:*)",
+			"Bash(bd show:*)",
+			"Bash(bd create:*)",
+			"Bash(bd update:*)",
+			"Bash(bd close:*)",
+			"Bash(bd prime:*)"
+		],
+		"deny": [
+			"Read(./.env)",
+			"Read(./.env.*)",
+			"Bash(git push --force:*)",
+			"Bash(git push -f:*)",
+			"Bash(git reset --hard:*)",
+			"Bash(git commit --no-verify:*)",
+			"Bash(cbm forget:*)",
+			"Bash(cbm delete_project:*)",
+			"Bash(cbm prune:*)"
+		]
+	},
+	"hooks": {
+		"SessionStart": [
+			{
+				"matcher": "",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "bd prime --hook-json 2>/dev/null || true",
+						"timeout": 10
+					}
+				]
+			}
+		],
+		"PostToolUse": [
+			{
+				"matcher": "Write|Edit|MultiEdit",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "bun run --silent fix || true",
+						"timeout": 20
+					}
+				]
+			}
+		]
+	}
+}

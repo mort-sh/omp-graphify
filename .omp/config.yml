@@ -1,0 +1,12 @@
+modelRoles:
+  default: anthropic/claude-opus-5-5
+  smol: anthropic/claude-sonnet-5-5:auto
+  slow: anthropic/claude-opus-5-5:high
+  judge: typesafe/jev-latest
+  web: web/public
+  plan: anthropic/claude-fable-5-2:high
+  vision: anthropic/claude-sonnet-5-5:auto
+  commit: anthropic/claude-haiku-5-5:auto
+  task: anthropic/claude-opus-5-5:auto
+  advisor: anthropic/claude-sonnet-5-5:auto
+  widget: anthropic/claude-sonnet-5-5:medium

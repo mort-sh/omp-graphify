@@ -1,0 +1,50 @@
+# Worktrunk project config — https://worktrunk.dev/config/#project-configuration
+# Hooks: https://worktrunk.dev/hook/. Worktrees live under .claude/worktrees/<branch>
+# (worktree-path in the user config; gitignored here).
+#
+# pre-* hooks block and abort on failure; post-* run in the background (logs: `git-wt config
+# state logs`). `git-wt merge` runs pre-commit -> pre-merge -> pre-remove -> post-merge.
+# Changing a command re-prompts `git-wt config approvals add`; agents cannot answer that
+# prompt, so edit an existing command only when it has to change.
+# Top-level keys must stay above the first [table], or TOML files them under it.
+
+# Blocking: a new worktree is unusable until node_modules exists (bun links from its cache).
+pre-start = "bun install --frozen-lockfile"
+
+# Background: give the new worktree its own code graph (each checkout is its own
+# codebase-memory project, and an unindexed one answers nothing).
+post-start = "cbm index_repository"
+
+# Refresh the target checkout's graph after a merge lands there.
+post-merge = "cbm index_repository"
+
+# Drop the worktree's graph so removed worktrees do not pile up in the index. `cbm forget`
+# refuses on the primary checkout; `|| true` so a missing/unindexed graph never blocks removal.
+pre-remove = "cbm forget || true"
+
+# Gates the squash commit `git-wt merge` makes. Biome is near-instant.
+pre-commit = "bun run lint"
+
+# Runs after the rebase, before the target branch moves. One [[pre-merge]] block is one step:
+# its keys run concurrently, and a failure aborts the merge. `git-wt hook pre-merge` runs this
+# same full gate on demand.
+[[pre-merge]]
+check = "bun run check"
+lint = "bun run lint"
+test = "bun run test"
+
+# `git-wt step copy-ignored` copies every gitignored file by default. None of these should
+# travel: node_modules is per-checkout, the rest is build output or per-checkout state.
+[step.copy-ignored]
+exclude = [
+  ".claude/worktrees/",
+  "node_modules/",
+  "dist/",
+  ".codebase-memory/",
+]
+
+[aliases]
+# The whole local gate without touching git state.
+verify = "bun run verify"
+# Re-index this worktree into the code graph.
+index = "cbm index_repository"
