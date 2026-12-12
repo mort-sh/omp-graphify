@@ -95,9 +95,8 @@ export function stem(word: string): string {
 /** Identifier-like terms of a regex or literal search pattern, in order, without language keywords. */
 export function patternTerms(pattern: string): string[] {
 	const cleaned = pattern
-		// Escapes that are character classes or anchors, not text.
-		.replace(/\\[bBdDsSwWnrtAzZ]/g, " ")
-		.replace(/\\(.)/g, "$1")
+		// One pass, so an escaped backslash before an `n` is not read as `\n`: class and anchor escapes are not text.
+		.replace(/\\(.)/g, (_match, char: string) => (/[bBdDsSwWnrtAzZ]/.test(char) ? " " : char))
 		// Inline flag groups and quantifier braces.
 		.replace(/\(\?[a-z:=!<]*/g, " ")
 		.replace(/\{\d+(,\d*)?\}/g, " ");
@@ -117,7 +116,9 @@ export function pathTerms(target: string): string[] {
 		if (!segment || segment === "." || segment === ".." || segment === "**") continue;
 		const name = segment.replace(/\{[^}]*\}/g, " ").replace(/[*?[\]!]/g, " ");
 		for (const word of name.split(/[^A-Za-z0-9_$]+/)) {
-			if (word.length < 3 || PATH_NOISE.has(word.toLowerCase())) continue;
+			// `__tests__` is the directory convention, not a name someone is looking for.
+			const bare = word.replace(/^_+|_+$/g, "");
+			if (bare.length < 3 || PATH_NOISE.has(bare.toLowerCase())) continue;
 			if (!out.includes(word)) out.push(word);
 		}
 	}
@@ -135,14 +136,17 @@ export interface ShellSearch {
 	/** `text` searches file contents (grep, rg, ag, ack); `name` searches file names (find, fd, locate). */
 	kind: "text" | "name";
 	terms: string[];
+	/**
+	 * The command can print nothing and still have found something: a quiet flag, output sent to a file or into
+	 * another program, or a `find` that acts on what it finds. An empty result then says nothing about the name.
+	 */
+	quiet: boolean;
 }
 
 const TEXT_SEARCH = new Set(["grep", "egrep", "fgrep", "rg", "ripgrep", "ag", "ack"]);
 const NAME_SEARCH = new Set(["find", "fd", "fdfind", "locate"]);
 /** Flags of the text searchers that take a value, so the value is not read as the pattern. */
 const VALUE_FLAGS = new Set([
-	"-e",
-	"-f",
 	"-m",
 	"-A",
 	"-B",
@@ -150,48 +154,151 @@ const VALUE_FLAGS = new Set([
 	"-g",
 	"-t",
 	"-T",
+	"-M",
+	"-d",
+	"-E",
+	"-j",
 	"--glob",
+	"--iglob",
 	"--type",
+	"--type-not",
+	"--type-add",
 	"--include",
 	"--exclude",
 	"--exclude-dir",
 	"--max-count",
-	"-j",
+	"--max-depth",
+	"--maxdepth",
+	"--max-columns",
+	"--max-filesize",
+	"--context",
+	"--after-context",
+	"--before-context",
+	"--color",
+	"--colour",
+	"--colors",
+	"--sort",
+	"--sortr",
+	"--encoding",
+	"--threads",
+	"--pre",
+	"--replace",
 ]);
+/** The pattern comes from a file, so the command line does not hold it. */
+const PATTERN_FILE_FLAGS = new Set(["-f", "--file"]);
+const QUIET_FLAGS = new Set(["-q", "--quiet", "--silent", "-L", "--files-without-match"]);
+/** `find` and `fd` actions: the command does something with what it finds instead of listing it. */
+const ACTIONS = new Set(["-delete", "-exec", "-execdir", "-ok", "-okdir", "-x", "--exec", "-X", "--exec-batch"]);
+/** Programs that pass their input on, so an empty result after them still means the search printed nothing. */
+const PASS_THROUGH = new Set(["head", "tail", "sort", "uniq", "cat", "less", "more", "column", "nl", "cut", "tac"]);
 
-/** Split a command line into words, honouring quotes; stops at the first pipe, `;` or `&&`. */
-function firstCommandWords(command: string): string[] {
-	const words: string[] = [];
+/** `-q`, `--quiet`, or a bundle of short flags holding one (`-rq`). */
+const isQuietFlag = (word: string) => QUIET_FLAGS.has(word) || /^-[A-Za-z]*[qL][A-Za-z]*$/.test(word);
+
+type Token = { word: string } | { op: string };
+
+/** Characters a backslash escapes inside double quotes; before anything else it is a literal backslash. */
+const DOUBLE_QUOTE_ESCAPES = new Set(["$", "`", '"', "\\", "\n"]);
+
+/** Split a command line into words and operators (`|`, `||`, `&&`, `;`, `&`, redirections), honouring quotes. */
+function tokens(command: string): Token[] {
+	const out: Token[] = [];
 	let current = "";
 	let quote: string | null = null;
 	let started = false;
+	const flush = () => {
+		if (started) out.push({ word: current });
+		current = "";
+		started = false;
+	};
 	for (let i = 0; i < command.length; i++) {
 		const char = command[i]!;
+		const next = command[i + 1];
 		if (quote) {
 			if (char === quote) quote = null;
-			else if (char === "\\" && quote === '"' && i + 1 < command.length) current += command[++i];
-			else current += char;
+			else if (char === "\\" && quote === '"' && next !== undefined && DOUBLE_QUOTE_ESCAPES.has(next)) {
+				current += next;
+				i++;
+			} else current += char;
 			continue;
 		}
 		if (char === '"' || char === "'") {
 			quote = char;
 			started = true;
-		} else if (char === "\\" && i + 1 < command.length) {
-			current += command[++i];
+		} else if (char === "\\" && next !== undefined) {
+			current += next;
+			i++;
 			started = true;
 		} else if (/\s/.test(char)) {
-			if (started) words.push(current);
-			current = "";
-			started = false;
-		} else if (char === "|" || char === ";" || char === "&" || char === ">" || char === "<") {
-			break;
+			flush();
+		} else if (char === ">" || char === "<") {
+			// `2>`, `1>` and `&>`: the descriptor belongs to the redirection, not to the words before it.
+			const fd = /^(\d+|&)$/.test(current) ? current : "";
+			if (fd) {
+				current = "";
+				started = false;
+			}
+			flush();
+			let op = fd + char;
+			if (next === char) {
+				op += char;
+				i++;
+			}
+			if (command[i + 1] === "&") {
+				op += "&";
+				i++;
+			}
+			out.push({ op });
+		} else if (char === "|" || char === "&" || char === ";") {
+			if (char === "&" && next === ">") {
+				current += char;
+				started = true;
+				continue;
+			}
+			flush();
+			if (next === char && char !== ";") {
+				out.push({ op: char + char });
+				i++;
+			} else out.push({ op: char });
 		} else {
 			current += char;
 			started = true;
 		}
 	}
-	if (started) words.push(current);
-	return words;
+	flush();
+	return out;
+}
+
+/** The words of the first command, and whether what follows it can swallow its output. */
+function firstCommand(command: string): { words: string[]; swallowed: boolean } {
+	const all = tokens(command);
+	const words: string[] = [];
+	let i = 0;
+	for (; i < all.length; i++) {
+		const token = all[i]!;
+		if ("op" in token) break;
+		words.push(token.word);
+	}
+	let swallowed = false;
+	while (i < all.length) {
+		const token = all[i]!;
+		if ("word" in token) {
+			// Arguments after a redirection, or of a pass-through program.
+			i++;
+		} else if (token.op.includes(">") || token.op.includes("<")) {
+			// `2>file` and `2>&1` leave stdout alone; `>file`, `1>file` and `&>file` take it.
+			if (token.op.includes(">") && !/^[2-9]/.test(token.op) && !/^1?>&$/.test(token.op)) swallowed = true;
+			i += 2;
+		} else if (token.op === "|") {
+			const program = all[i + 1];
+			if (!program || !("word" in program) || !PASS_THROUGH.has(program.word.replace(/^.*\//, ""))) {
+				swallowed = true;
+				break;
+			}
+			i += 2;
+		} else break;
+	}
+	return { words, swallowed };
 }
 
 /**
@@ -200,43 +307,41 @@ function firstCommandWords(command: string): string[] {
  */
 export function shellSearch(command: string): ShellSearch | null {
 	const rest = command.replace(/^\s*cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*/, "");
-	const words = firstCommandWords(rest);
+	const { words, swallowed } = firstCommand(rest);
 	while (words[0] && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) words.shift();
 	const program = words.shift()?.replace(/^.*\//, "");
 	if (!program) return null;
 	if (TEXT_SEARCH.has(program)) {
 		let pattern: string | undefined;
+		let quiet = swallowed;
 		for (let i = 0; i < words.length; i++) {
 			const word = words[i]!;
-			if (word === "-e" || word === "--regexp") {
-				pattern = words[i + 1];
-				break;
-			}
-			if (word.startsWith("--regexp=")) {
-				pattern = word.slice("--regexp=".length);
-				break;
-			}
-			if (VALUE_FLAGS.has(word)) {
-				i++;
-				continue;
-			}
-			if (word.startsWith("-")) continue;
-			pattern = word;
-			break;
+			if (isQuietFlag(word)) quiet = true;
+			if (pattern !== undefined) continue;
+			if (PATTERN_FILE_FLAGS.has(word) || word.startsWith("--file=")) return null;
+			if (word === "-e" || word === "--regexp" || word === "--") pattern = words[++i];
+			else if (word.startsWith("--regexp=")) pattern = word.slice("--regexp=".length);
+			else if (VALUE_FLAGS.has(word)) i++;
+			else if (!word.startsWith("-")) pattern = word;
 		}
-		return pattern === undefined ? null : { kind: "text", terms: patternTerms(pattern) };
+		return pattern === undefined ? null : { kind: "text", terms: patternTerms(pattern), quiet };
 	}
 	if (NAME_SEARCH.has(program)) {
 		const terms: string[] = [];
+		let quiet = swallowed;
 		for (let i = 0; i < words.length; i++) {
 			const word = words[i]!;
+			if (ACTIONS.has(word)) quiet = true;
 			if (/^-i?(name|path|regex|wholename)$/.test(word) || word === "-g" || word === "--glob") {
-				for (const term of pathTerms(words[++i] ?? "")) if (!terms.includes(term)) terms.push(term);
+				// `-not -path "./node_modules/*"` names what to leave out, not what is looked for.
+				const excluded = words[i - 1] === "-not" || words[i - 1] === "!";
+				const value = words[++i] ?? "";
+				if (!excluded) for (const term of pathTerms(value)) if (!terms.includes(term)) terms.push(term);
 			} else if (program !== "find" && !word.startsWith("-") && terms.length === 0) {
 				for (const term of pathTerms(word)) terms.push(term);
 			}
 		}
-		return terms.length > 0 ? { kind: "name", terms } : null;
+		return terms.length > 0 ? { kind: "name", terms, quiet } : null;
 	}
 	return null;
 }
