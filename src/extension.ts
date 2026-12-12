@@ -11,6 +11,8 @@
  * edits tracked like the main session's, against the same graph cache; only the main session owns the status line
  * and starts updates.
  */
+
+import * as path from "node:path";
 import { type ExtensionAPI, type ExtensionContext, unwrapHashlineHeaderPath } from "@oh-my-pi/pi-coding-agent";
 import { type Run, run as realRun } from "./cli";
 import { type App, completions, graphifyCommand, type Say } from "./commands";
@@ -18,11 +20,13 @@ import { findGraphRoot, GraphCache } from "./graph";
 import { consultsGraph, Guard, lookupOf, outcomeOf, TOOL_NAME } from "./guard";
 import { defaultSettingsPath, loadSettings } from "./settings";
 import { answer, OP_HELP, OPS, TOOL_DESCRIPTION, TOOL_LABEL, type ToolParams } from "./tool";
-import { staleness, Updater } from "./updater";
+import { fileCheckedStore, staleness, Updater } from "./updater";
 
 /** omp titles a custom message with its type, so this is what the user reads above a `/graphify` report. */
 export const MESSAGE_TYPE = "graphify";
 export const STATUS_KEY = "graphify";
+/** Beside the settings file: when each graph was last updated successfully. */
+export const STATE_FILE = "omp-graphify-state.json";
 /** How long a "no graph here" answer for a directory is trusted before the disk is checked again. */
 const ROOT_TTL_MS = 15_000;
 
@@ -72,7 +76,8 @@ export function createExtension(deps: Deps = defaultDeps()) {
 
 	const refresh = (cwd: string) => {
 		const ctx = statusCtx;
-		if (!ctx?.hasUI) return;
+		// An update that ends after the session moved to another project is not this status line's news.
+		if (!ctx?.hasUI || path.resolve(ctx.cwd) !== path.resolve(cwd)) return;
 		const root = roots.get(cwd)?.root ?? null;
 		const graph = root ? cache.peek(root) : null;
 		if (!root || !graph) return ctx.ui.setStatus(STATUS_KEY, undefined);
@@ -85,6 +90,7 @@ export function createExtension(deps: Deps = defaultDeps()) {
 		run: deps.run,
 		bin: () => settings.bin,
 		now: deps.now,
+		checked: fileCheckedStore(path.join(path.dirname(deps.settingsFile), STATE_FILE)),
 		onChange: root => {
 			for (const [cwd, known] of roots) if (known.root === root) refresh(cwd);
 		},
@@ -159,7 +165,7 @@ export function createExtension(deps: Deps = defaultDeps()) {
 				.then(async graph => {
 					refresh(ctx.cwd);
 					if (!graph || settings.auto === "off") return;
-					const reason = await staleness(graph, deps.run);
+					const reason = await staleness(graph, deps.run, updater.checked(root));
 					if (!reason) return;
 					updater.markStale(root, reason);
 					backgroundUpdate(root, ctx.cwd);
@@ -191,9 +197,14 @@ export function createExtension(deps: Deps = defaultDeps()) {
 			const lookup = lookupOf(event.toolName, event.input);
 			if (!lookup) return;
 			const graph = await cache.get(root);
-			const outcome = outcomeOf(event.toolName, event);
-			const bytes = event.content.reduce((sum, part) => sum + (part.type === "text" ? part.text.length : 0), 0);
-			const advice = guard.after(sessionOf(ctx), lookup, outcome, graph?.index ?? null, bytes);
+			const outcome = outcomeOf(event.toolName, event, lookup);
+			const advice = guard.after(sessionOf(ctx), lookup, outcome, graph?.index ?? null, {
+				bytes: event.content.reduce((sum, part) => sum + (part.type === "text" ? part.text.length : 0), 0),
+				edited: new Set(updater.dirty(root)),
+				place: file => path.relative(ctx.cwd, path.join(root, file)).replaceAll("\\", "/") || file,
+				// A subagent restricted to other tools keeps these hooks but cannot call the tool.
+				canConsult: pi.getActiveTools().includes(TOOL_NAME),
+			});
 			if (!advice) return;
 			return {
 				...(advice.note ? { content: [...event.content, { type: "text" as const, text: advice.note }] } : {}),

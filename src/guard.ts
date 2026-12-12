@@ -26,6 +26,10 @@ export interface Lookup {
 	terms: string[];
 	/** The pattern when it is one bare identifier, which the graph can answer exactly. */
 	exact: string | null;
+	/** An empty result does not mean nothing was found (a quiet flag, output sent elsewhere, a `find` action). */
+	quiet?: boolean;
+	/** The search was confined to one file, so finding nothing is an answer about that file, not a wrong name. */
+	scoped?: boolean;
 }
 
 export type Outcome = "hit" | "miss" | "cut" | "other";
@@ -52,7 +56,8 @@ function withoutSelector(target: string): string {
 /** The lookup a tool call performs, or null when it is not one (or is a URL or another non-file target). */
 export function lookupOf(toolName: string, input: Record<string, unknown>): Lookup | null {
 	if (toolName === "grep" && typeof input.pattern === "string") {
-		return { kind: "text", terms: patternTerms(input.pattern), exact: soleIdentifier(input.pattern) };
+		const scoped = typeof input.path === "string" && /\.[A-Za-z0-9]+$/.test(input.path) && !/[*?{]/.test(input.path);
+		return { kind: "text", terms: patternTerms(input.pattern), exact: soleIdentifier(input.pattern), scoped };
 	}
 	if (toolName === "glob") {
 		// omp's glob takes the pattern in `path`; models also send `pattern`.
@@ -69,7 +74,7 @@ export function lookupOf(toolName: string, input: Record<string, unknown>): Look
 	}
 	if (toolName === "bash" && typeof input.command === "string") {
 		const search = shellSearch(input.command);
-		return search ? { kind: search.kind, terms: search.terms, exact: null } : null;
+		return search ? { kind: search.kind, terms: search.terms, exact: null, quiet: search.quiet } : null;
 	}
 	return null;
 }
@@ -82,12 +87,17 @@ export function consultsGraph(toolName: string, input: Record<string, unknown>):
 
 const NOT_FOUND = /not found|no such file|does not exist|ENOENT/i;
 
-/** How a lookup ended. `cut` is a hit whose list omp truncated; `other` is a failure that says nothing about the name. */
-export function outcomeOf(toolName: string, result: ToolOutcome): Outcome {
+/**
+ * How a lookup ended. `cut` is a hit whose list omp truncated; `other` says nothing about the name: a failure, a
+ * search that ran out of time, a page past the end of the results, or a command whose output went elsewhere.
+ */
+export function outcomeOf(toolName: string, result: ToolOutcome, lookup?: Lookup | null): Outcome {
 	const details = record(result.details);
 	const body = text(result.content);
+	if (details.timedOut) return "other";
 	if (toolName === "grep") {
 		if (result.isError) return NOT_FOUND.test(body) ? "miss" : "other";
+		if (/^No more results\b/.test(body)) return "other";
 		if (details.matchCount === 0 || /^No matches\b/.test(body)) return "miss";
 		return details.truncated || details.fileLimitReached || details.perFileLimitReached ? "cut" : "hit";
 	}
@@ -100,9 +110,12 @@ export function outcomeOf(toolName: string, result: ToolOutcome): Outcome {
 		return NOT_FOUND.test(body) ? "miss" : "other";
 	}
 	if (toolName === "bash") {
-		// grep and rg exit 1 with no output when nothing matches; find exits 0. Exit 2 is a usage error.
-		if (/^\(no output/.test(body.trim()))
+		// grep and rg exit 1 with no output when nothing matches; find, and a search piped into `head`, exit 0
+		// (omp leaves `exitCode` out then). Exit 2 is a usage error.
+		if (/^\(no output/.test(body.trim())) {
+			if (lookup?.quiet) return "other";
 			return details.exitCode === undefined || details.exitCode === 1 ? "miss" : "other";
+		}
 		return result.isError ? "other" : "hit";
 	}
 	return "other";
@@ -112,6 +125,18 @@ export interface GuardOptions {
 	mode: Mode;
 	/** Misses in a row before the model is told to stop guessing (and, in strict mode, before searches are refused). */
 	threshold: number;
+}
+
+/** What the glue knows about one lookup's surroundings. */
+export interface Situation {
+	/** Size of the result, for the one hint about long hit lists. */
+	bytes?: number;
+	/** Files edited since the graph was built, relative to its root: what the graph says about them may be gone. */
+	edited?: ReadonlySet<string>;
+	/** A graph path as the session should read it (the graph's root is not always the session's directory). */
+	place?(file: string): string;
+	/** Whether this session can call the tool. A subagent without it is not sent to it, and never locked out. */
+	canConsult?: boolean;
 }
 
 export interface Advice {
@@ -170,38 +195,46 @@ export class Guard {
 		lookup: Lookup | null,
 		outcome: Outcome,
 		index: GraphIndex | null,
-		resultBytes = 0,
+		situation: Situation = {},
 	): Advice | undefined {
 		const { mode, threshold } = this.options();
 		if (!lookup || mode === "off" || !index) return undefined;
+		const { bytes: resultBytes = 0, edited, place = file => file, canConsult = true } = situation;
 		const streak = this.streak(session);
 		if (outcome === "hit" || outcome === "cut") {
 			// A read that works is not evidence the search found its topic.
 			if (lookup.kind !== "read") this.clear(streak);
 			if (lookup.kind !== "text" || !lookup.exact || streak.taught || resultBytes < TEACH_BYTES) return undefined;
-			const defs = index.defs(lookup.exact);
+			if (!canConsult) return undefined;
+			const defs = index.defs(lookup.exact).filter(def => !edited?.has(def.file));
 			if (defs.length === 0) return undefined;
 			streak.taught = true;
 			return {
 				directive:
 					`graphify: that search returned ${formatBytes(resultBytes)} for one symbol. This project has a code graph: ` +
 					`\`${TOOL_NAME}\` with op "def", "callers" or "callees" and target "${lookup.exact}" answers the same ` +
-					`question in a few lines (${defs.length === 1 ? `it is defined at ${defs[0]!.file}:${defs[0]!.line}` : `${defs.length} definitions`}). ` +
+					`question in a few lines (${defs.length === 1 ? `it is defined at ${place(defs[0]!.file)}:${defs[0]!.line}` : `${defs.length} definitions`}). ` +
 					"Use grep when you need every textual occurrence.",
 			};
 		}
 		if (outcome !== "miss") return undefined;
 
-		streak.misses++;
-		for (const term of lookup.terms) if (!streak.terms.includes(term)) streak.terms.push(term);
+		const all = suggest(index, lookup);
+		// The graph is rebuilt after the turn: what it says about a file edited in this one may be what was removed.
+		const hits = all.filter(hit => !edited?.has(hit.file));
 		const advice: Advice = {};
-		const hits = suggest(index, lookup);
 		if (hits.length > 0) {
 			advice.note =
 				`[graphify] Nothing matched, but the code graph has ${hits.length === 1 ? "a close name" : "close names"}:\n` +
-				hits.map(hit => `  ${formatHit(hit)}`).join("\n");
+				hits.map(hit => `  ${formatHit({ ...hit, file: place(hit.file) })}`).join("\n");
 		}
-		if (streak.misses >= threshold && !streak.escalated) {
+		// Only a search of the tree for something nameable counts as a wrong guess. Not a file that is not there,
+		// not one file searched for a string, and not a name the graph only knows from a file edited since.
+		const guess = lookup.kind !== "read" && !lookup.scoped && lookup.terms.length > 0 && hits.length === all.length;
+		if (!guess) return advice.note ? advice : undefined;
+		streak.misses++;
+		for (const term of lookup.terms) if (!streak.terms.includes(term)) streak.terms.push(term);
+		if (streak.misses >= threshold && !streak.escalated && canConsult) {
 			streak.escalated = true;
 			streak.locked = mode === "strict";
 			const about = streak.terms.length > 0 ? ` (${streak.terms.slice(0, 8).join(", ")})` : "";

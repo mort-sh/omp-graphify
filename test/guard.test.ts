@@ -15,7 +15,11 @@ test("lookupOf reads what omp's lookups are about", () => {
 		kind: "text",
 		terms: ["openPane"],
 		exact: null,
+		scoped: false,
 	});
+	expect(lookupOf("grep", { pattern: "openPane", path: "src/launch.ts" })?.scoped).toBe(true);
+	expect(lookupOf("grep", { pattern: "openPane", path: "src/**/*.ts" })?.scoped).toBe(false);
+	expect(lookupOf("grep", { pattern: "openPane", path: "src" })?.scoped).toBe(false);
 	expect(lookupOf("grep", { pattern: "openPane" })?.exact).toBe("openPane");
 	expect(lookupOf("glob", { path: "src/**/*launch*.ts" })).toEqual({ kind: "name", terms: ["launch"], exact: null });
 	expect(lookupOf("glob", { pattern: "**/*settings*", path: "src" })?.terms).toEqual(["settings"]);
@@ -24,7 +28,13 @@ test("lookupOf reads what omp's lookups are about", () => {
 		terms: ["pane", "launcher"],
 		exact: null,
 	});
-	expect(lookupOf("bash", { command: "rg openPane src" })).toEqual({ kind: "text", terms: ["openPane"], exact: null });
+	expect(lookupOf("bash", { command: "rg openPane src" })).toEqual({
+		kind: "text",
+		terms: ["openPane"],
+		exact: null,
+		quiet: false,
+	});
+	expect(lookupOf("bash", { command: "rg -l openPane | xargs rm" })?.quiet).toBe(true);
 });
 
 test("lookupOf ignores calls that are not lookups of the tree", () => {
@@ -73,6 +83,27 @@ test("outcomeOf tells a miss from a hit, a cut list and an unrelated failure", (
 	expect(bash("src/a.ts:1:x", undefined, false)).toBe("hit");
 	expect(bash("rg: unrecognized flag", 2, true)).toBe("other");
 	expect(outcomeOf("edit", { content: [], details: {}, isError: false })).toBe("other");
+});
+
+test("outcomeOf does not read absence into a result that cannot show it", () => {
+	const empty = { content: text("(no output, exit code 0)"), details: {}, isError: false };
+	const shell = (command: string) => outcomeOf("bash", empty, lookupOf("bash", { command }));
+	expect(shell("rg -n openPane src")).toBe("miss");
+	expect(shell("rg -n openPane src | head -5")).toBe("miss");
+	expect(shell("find . -name '*launch*'")).toBe("miss");
+	// Found and acted on, found and written elsewhere, asked only for an exit code.
+	expect(shell("rg -l openPane | xargs sed -i s/a/b/")).toBe("other");
+	expect(shell("rg -n openPane src > /tmp/out.txt")).toBe("other");
+	expect(shell("grep -rq openPane src")).toBe("other");
+	expect(shell("find . -name '*.pyc' -delete")).toBe("other");
+
+	const timedOut = { content: text("(no output)"), details: { timedOut: true }, isError: true };
+	expect(outcomeOf("bash", timedOut, lookupOf("bash", { command: "rg openPane" }))).toBe("other");
+	expect(outcomeOf("glob", { content: text(""), details: { fileCount: 0, timedOut: true }, isError: false })).toBe(
+		"other",
+	);
+	const pastEnd = "No more results (3 files total; skip=40 is past the end)";
+	expect(outcomeOf("grep", { content: text(pastEnd), details: { matchCount: 0 }, isError: false })).toBe("other");
 });
 
 test("a miss gets the graph's closest names at once", async () => {
@@ -180,14 +211,70 @@ test("off mode, a missing graph and non-lookups do nothing", async () => {
 test("one long hit list for a single symbol earns one hint per session", async () => {
 	const index = await fixtureIndex();
 	const { guard: g } = guard();
-	expect(g.after("s", grep("openPane"), "hit", index, TEACH_BYTES - 1)).toBeUndefined();
-	expect(g.after("s", grep("open.*Pane"), "hit", index, 9000)).toBeUndefined();
-	expect(g.after("s", grep("notInTheGraph"), "cut", index, 9000)).toBeUndefined();
-	const hint = g.after("s", grep("openPane"), "cut", index, 3276);
+	expect(g.after("s", grep("openPane"), "hit", index, { bytes: TEACH_BYTES - 1 })).toBeUndefined();
+	expect(g.after("s", grep("open.*Pane"), "hit", index, { bytes: 9000 })).toBeUndefined();
+	expect(g.after("s", grep("notInTheGraph"), "cut", index, { bytes: 9000 })).toBeUndefined();
+	const hint = g.after("s", grep("openPane"), "cut", index, { bytes: 3276 });
 	expect(hint?.note).toBeUndefined();
 	expect(hint?.directive).toContain("returned 3.2 KB for one symbol");
 	expect(hint?.directive).toContain('target "openPane"');
 	expect(hint?.directive).toContain("it is defined at src/launch.ts:20");
-	expect(g.after("s", grep("wtArgv"), "hit", index, 9000)).toBeUndefined();
-	expect(g.after("t", grep("wtArgv"), "hit", index, 9000)?.directive).toContain("src/launch.ts:16");
+	expect(g.after("s", grep("wtArgv"), "hit", index, { bytes: 9000 })).toBeUndefined();
+	expect(g.after("t", grep("wtArgv"), "hit", index, { bytes: 9000 })?.directive).toContain("src/launch.ts:16");
+});
+
+test("only a search of the tree for a name counts as a wrong guess", async () => {
+	const index = await fixtureIndex();
+	const { guard: g } = guard({ mode: "strict", threshold: 2 });
+	// Globs without a name in them, files that are not there, one file searched for a string.
+	for (const path of ["**/*.test.ts", "**/*.spec.ts", "**/__tests__/**"])
+		expect(g.after("s", lookupOf("glob", { path })!, "miss", index)).toBeUndefined();
+	for (const path of [".eslintrc.json", "vitest.config.ts", "src/launcher.ts"])
+		expect(g.after("s", lookupOf("read", { path })!, "miss", index)?.directive).toBeUndefined();
+	for (const pattern of ["spawnPane", "PaneLauncher", "startPane"])
+		expect(
+			g.after("s", lookupOf("grep", { pattern, path: "src/app.ts" })!, "miss", index)?.directive,
+		).toBeUndefined();
+	expect(g.misses("s")).toBe(0);
+	expect(g.before("s", grep("anything"))).toBeUndefined();
+	// A file that is not there still gets the graph's idea of where it is.
+	expect(g.after("s", lookupOf("read", { path: "src/launcher.ts" })!, "miss", index)?.note).toContain("src/launch.ts");
+});
+
+test("what the graph says about a file edited since it was built is not offered and not held against the search", async () => {
+	const index = await fixtureIndex();
+	const { guard: g } = guard({ threshold: 1 });
+	// The model renamed openPane and greps to confirm it is gone: the graph still has it, at a line that moved.
+	const edited = new Set(["src/launch.ts"]);
+	const advice = g.after("s", grep("openPane"), "miss", index, { edited });
+	expect(advice?.note ?? "").not.toContain("src/launch.ts");
+	expect(advice?.directive).toBeUndefined();
+	expect(g.misses("s")).toBe(0);
+	// The long-list hint does not cite a definition in an edited file either.
+	expect(g.after("s", grep("openPane"), "hit", index, { bytes: 9000, edited })).toBeUndefined();
+	// With nothing edited the same miss is a guess.
+	expect(g.after("s", grep("open_pane"), "miss", index)?.directive).toContain("1 lookups in a row");
+});
+
+test("paths are given as the session reads them", async () => {
+	const index = await fixtureIndex();
+	const { guard: g } = guard();
+	const place = (file: string) => `../../${file}`;
+	expect(g.after("s", grep("open_pane"), "miss", index, { place })?.note).toContain(
+		"  ../../src/launch.ts:20 openPane() (4 uses)",
+	);
+	expect(g.after("s", grep("openPane"), "cut", index, { bytes: 9000, place })?.directive).toContain(
+		"it is defined at ../../src/launch.ts:20",
+	);
+});
+
+test("a session without the tool gets the names but is never sent to it or locked out", async () => {
+	const index = await fixtureIndex();
+	const { guard: g } = guard({ mode: "strict", threshold: 2 });
+	const situation = { canConsult: false };
+	expect(g.after("s", grep("open_pane"), "miss", index, situation)?.note).toContain("openPane()");
+	for (const pattern of ["nope1", "nope2", "nope3"])
+		expect(g.after("s", grep(pattern), "miss", index, situation)?.directive).toBeUndefined();
+	expect(g.before("s", grep("nope4"))).toBeUndefined();
+	expect(g.after("s", grep("openPane"), "hit", index, { bytes: 9000, canConsult: false })).toBeUndefined();
 });

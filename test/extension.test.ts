@@ -34,8 +34,10 @@ async function rig(options: Options = {}) {
 	const fake = fakeRun(async call => {
 		const custom = await options.reply?.(call);
 		if (custom) return custom;
-		if (call.program === "git" && call.args[0] === "rev-parse")
-			return options.head ? ok(`${options.head}\n`) : undefined;
+		if (call.program === "git" && call.args[0] === "rev-parse") {
+			if (!options.head) return undefined;
+			return ok(call.args.includes("--show-prefix") ? `\n${options.head}\n` : `${options.head}\n`);
+		}
 		if (call.program === "git" && call.args[0] === "status") return ok("");
 		if (call.program === "graphify" && call.args[0] === "update") {
 			await writeGraph(call.cwd);
@@ -264,11 +266,100 @@ test("the tool runs graphify at the graph root and returns its answer", async ()
 		.get("code_graph")
 		.execute("id", { op: "def", target: "openPane" }, undefined, undefined, r.ctx("main", "sess", deep));
 	expect(result).toEqual({
-		content: [{ type: "text", text: "openPane()  src/launch.ts:L20" }],
+		content: [{ type: "text", text: `openPane()  src/launch.ts:L20\n[paths are relative to ${r.root}]` }],
 		details: { op: "def", code: 0, root: r.root },
 		isError: false,
 	});
 	expect(r.calls.at(-1)).toEqual({ program: "graphify", args: ["def", "openPane"], cwd: r.root });
+});
+
+test("a session below the graph root is given paths it can open from where it is", async () => {
+	const r = await rig({ graph: true });
+	const deep = path.join(r.root, "packages", "web");
+	await fs.mkdir(deep, { recursive: true });
+	const patched: any = await r.grepMiss("open_pane", r.ctx("main", "sess", deep));
+	expect(patched.content[1].text).toContain("  ../../src/launch.ts:20 openPane()");
+	const inSrc: any = await r.grepMiss("open_pane", r.ctx("main", "sess", path.join(r.root, "src")));
+	expect(inSrc.content[1].text).toContain("  launch.ts:20 openPane()");
+});
+
+test("a search for a name the turn just removed is not answered from the graph of before the edit", async () => {
+	const r = await rig({ graph: true, settings: { mode: "strict", threshold: 1 } });
+	await r.result("edit", { path: "src/launch.ts" }, "edited");
+	// Renamed openPane, then checked nothing is left: "no matches" is the right answer.
+	const check: any = await r.grepMiss("openPane");
+	expect(JSON.stringify(check ?? {})).not.toContain("src/launch.ts");
+	expect(check?.additionalContext).toBeUndefined();
+	expect(await r.emit("tool_call", { toolName: "grep", input: { pattern: "openPane" } })).toBeUndefined();
+});
+
+test("a shell search whose output went elsewhere is not read as finding nothing", async () => {
+	const r = await rig({ graph: true });
+	const empty = "(no output, exit code 0)";
+	expect(await r.result("bash", { command: "rg -l openPane | xargs sed -i s/a/b/" }, empty)).toBeUndefined();
+	expect(await r.result("bash", { command: "grep -rq openPane src" }, empty)).toBeUndefined();
+	expect(await r.result("bash", { command: "rg -n open_pane src > /tmp/out.txt" }, empty)).toBeUndefined();
+	const piped: any = await r.result("bash", { command: "rg -n open_pane src | head -20" }, empty);
+	expect(piped.content[1].text).toContain("src/launch.ts:20 openPane()");
+});
+
+test("a subagent that was not given the tool is never told to call it, in any mode", async () => {
+	const r = await rig({ graph: true, settings: { mode: "strict", threshold: 2 } });
+	// omp keeps the hooks for a subagent restricted to other tools, and ignores attempts to add this one.
+	r.state.active = ["read", "grep", "glob"];
+	const sub = r.ctx("sub", "explore");
+	const first: any = await r.grepMiss("open_pane", sub);
+	expect(first.content[1].text).toContain("openPane()");
+	for (const pattern of ["nope1", "nope2", "nope3"])
+		expect(((await r.grepMiss(pattern, sub)) as any)?.additionalContext).toBeUndefined();
+	expect(await r.emit("tool_call", { toolName: "grep", input: { pattern: "nope4" } }, sub)).toBeUndefined();
+});
+
+test("an update that changed nothing in the graph still settles it: the next session does not update again", async () => {
+	// graphify leaves graph.json, and the commit recorded in it, alone when the graph did not change.
+	const r = await rig({
+		graph: true,
+		builtAt: "a".repeat(40),
+		head: "b".repeat(40),
+		reply: call =>
+			call.program === "graphify" && call.args[0] === "update"
+				? ok("[graphify watch] Incremental: none of the 5 scanned files differ from the last build.\n")
+				: undefined,
+	});
+	await r.emit("session_start");
+	await until(() => r.graphifyCalls().length === 1);
+	await until(() => r.state.status.get(STATUS_KEY) === "graph 19");
+	await r.emit("session_start");
+	await Bun.sleep(30);
+	expect(r.graphifyCalls()).toEqual(["update ."]);
+	expect(r.state.status.get(STATUS_KEY)).toBe("graph 19");
+});
+
+test("an update that ends after the session moved to another project leaves that project's status line alone", async () => {
+	let release!: () => void;
+	const gate = new Promise<void>(resolve => {
+		release = resolve;
+	});
+	const r = await rig({
+		graph: true,
+		reply: async call => {
+			if (call.program !== "graphify" || call.args[0] !== "update") return undefined;
+			await gate;
+			return ok("[graphify watch] Rebuilt: 19 nodes, 33 edges, 5 communities\n");
+		},
+	});
+	await r.emit("session_start");
+	await until(() => r.state.status.get(STATUS_KEY) === "graph 19");
+	await r.result("edit", { path: "src/launch.ts" }, "edited");
+	await r.emit("agent_end");
+	await until(() => r.state.status.get(STATUS_KEY) === "graph 19 (updating)");
+
+	const elsewhere = await tempProject();
+	await r.emit("session_switch", {}, r.ctx("main", "sess", elsewhere));
+	expect(r.state.status.get(STATUS_KEY)).toBeUndefined();
+	release();
+	await Bun.sleep(30);
+	expect(r.state.status.get(STATUS_KEY)).toBeUndefined();
 });
 
 test("a turn that edited code rebuilds the graph when it ends, and the tool flags the lag until then", async () => {
