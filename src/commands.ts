@@ -3,6 +3,7 @@
  * ask the graph directly. Each subcommand reports through `App.say`; nothing here talks to omp's UI itself.
  */
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import { cleanOutput, INSTALL_HINT, type Run } from "./cli";
 import { findProjectRoot, type GraphCache } from "./graph";
@@ -108,6 +109,17 @@ function list(values: readonly string[], typed: string, lead: string) {
 
 const count = (n: number) => n.toLocaleString("en-US");
 
+/** A path as people write it: under the home directory it starts with `~`. */
+export function tilde(file: string, home = os.homedir()): string {
+	if (!home || home === path.parse(home).root) return file;
+	return file === home || file.startsWith(home + path.sep) ? `~${file.slice(home.length)}` : file;
+}
+
+/** How long a run took, said only when it was long enough to notice. */
+export function took(ms: number): string {
+	return ms >= 1_000 ? `${(ms / 1000).toFixed(ms >= 10_000 ? 0 : 1)} s` : "";
+}
+
 export async function graphifyCommand(args: string, cwd: string, app: App, say: Say): Promise<void> {
 	const [sub = "status", ...rest] = words(args);
 	switch (sub) {
@@ -148,7 +160,7 @@ async function status(cwd: string, app: App, say: Say) {
 	} else {
 		const { nodes, edges, communities, files, builtAtCommit } = graph.index.stats;
 		lines.push(
-			`graph: ${path.join(root, "graphify-out")} (${count(nodes)} nodes, ${count(edges)} edges, ${count(communities)} communities, ${count(files)} code files)`,
+			`graph: ${tilde(path.join(root, "graphify-out"))} (${count(nodes)} nodes, ${count(edges)} edges, ${count(communities)} communities, ${count(files)} code files)`,
 		);
 		const stale = app.updater.staleReason(root) ?? (await staleness(graph, app.run));
 		const built = builtAtCommit ? `built at ${builtAtCommit.slice(0, 7)}` : "built outside git";
@@ -175,14 +187,15 @@ async function init(cwd: string, app: App, say: Say, withHooks: boolean) {
 	const version = await graphify(["--version"], cwd, app, 15_000);
 	if (version.missing) return say(INSTALL_HINT, { level: "error" });
 	const root = (await app.rootOf(cwd, true)) ?? (await findProjectRoot(cwd));
-	say(`graphify: building the code graph in ${root} (first builds take about a second per 50 files)...`);
+	say(`graphify: building the code graph in ${tilde(root)} (about a second per 50 files)...`);
 	const result = await app.updater.update(root);
 	if (!result.ok) return say(`graphify: the build failed: ${result.summary}`, { level: "error" });
 	await app.rootOf(cwd, true);
 	await app.cache.get(root);
 	await app.syncTool(cwd);
 	app.refresh(cwd);
-	const lines = [`graphify: ${result.summary} in ${(result.ms / 1000).toFixed(1)} s. The ${TOOL_NAME} tool is on.`];
+	const time = took(result.ms);
+	const lines = [`graphify: ${result.summary}${time ? ` in ${time}` : ""}. The ${TOOL_NAME} tool is on.`];
 	const hidden = await hideFromSearch(root, app);
 	if (hidden) lines.push(hidden);
 	if (withHooks) {
@@ -224,9 +237,10 @@ async function update(cwd: string, app: App, say: Say, force: boolean) {
 	await app.cache.get(root);
 	app.refresh(cwd);
 	if (result.missing) return say(INSTALL_HINT, { level: "error" });
+	const time = took(result.ms);
 	say(
 		result.ok
-			? `graphify: ${result.summary} (${(result.ms / 1000).toFixed(1)} s)`
+			? `graphify: ${result.summary}${time ? ` (${time})` : ""}`
 			: `graphify: the update failed: ${result.summary}`,
 		{
 			level: result.ok ? "info" : "error",
@@ -282,20 +296,21 @@ async function ruleInstalled(root: string): Promise<boolean> {
 async function rule(action: string, cwd: string, app: App, say: Say) {
 	const root = (await app.rootOf(cwd)) ?? (await findProjectRoot(cwd));
 	const file = path.join(root, RULE_FILE);
-	if (action === "status") return say(`graphify search rule: ${(await ruleInstalled(root)) ? `on (${file})` : "off"}`);
+	if (action === "status")
+		return say(`graphify search rule: ${(await ruleInstalled(root)) ? `on (${tilde(file)})` : "off"}`);
 	if (action === "on") {
 		if (!(await app.rootOf(cwd)))
 			return say("Build the graph first (/graphify init): the rule points the model at it.", { level: "warning" });
 		await fs.mkdir(path.dirname(file), { recursive: true });
 		await fs.writeFile(file, RULE_TEXT);
 		return say(
-			`graphify: wrote ${file}. From the next session (or /new), omp stops a shell grep/rg once and points at ${TOOL_NAME}.`,
+			`graphify: wrote ${tilde(file)}. From the next session (or /new), omp stops a shell grep/rg once and points at ${TOOL_NAME}.`,
 		);
 	}
 	if (action === "off") {
 		if (!(await ruleInstalled(root))) return say("graphify search rule: already off.");
 		await fs.rm(file);
-		return say(`graphify: removed ${file}.`);
+		return say(`graphify: removed ${tilde(file)}.`);
 	}
 	say("Usage: /graphify rule [on|off|status]", { level: "error" });
 }

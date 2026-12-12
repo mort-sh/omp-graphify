@@ -20,7 +20,8 @@ import { defaultSettingsPath, loadSettings } from "./settings";
 import { answer, OP_HELP, OPS, TOOL_DESCRIPTION, TOOL_LABEL, type ToolParams } from "./tool";
 import { staleness, Updater } from "./updater";
 
-export const MESSAGE_TYPE = "com.mort-sh.graphify";
+/** omp titles a custom message with its type, so this is what the user reads above a `/graphify` report. */
+export const MESSAGE_TYPE = "graphify";
 export const STATUS_KEY = "graphify";
 /** How long a "no graph here" answer for a directory is trusted before the disk is checked again. */
 const ROOT_TTL_MS = 15_000;

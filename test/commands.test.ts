@@ -2,7 +2,17 @@ import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { INSTALL_HINT } from "../src/cli";
-import { type App, completions, graphifyCommand, hideFromSearch, RULE_FILE, RULE_TEXT, words } from "../src/commands";
+import {
+	type App,
+	completions,
+	graphifyCommand,
+	hideFromSearch,
+	RULE_FILE,
+	RULE_TEXT,
+	tilde,
+	took,
+	words,
+} from "../src/commands";
 import { findGraphRoot, GraphCache } from "../src/graph";
 import { DEFAULT_SETTINGS, loadSettings } from "../src/settings";
 import { Updater } from "../src/updater";
@@ -135,11 +145,9 @@ test("init builds the graph at the repository root, turns the tool on and hides 
 		args: ["update", "."],
 		cwd: r.root,
 	});
-	expect(r.said[0]?.text).toContain(`building the code graph in ${r.root}`);
+	expect(r.said[0]?.text).toContain(`building the code graph in ${tilde(r.root)}`);
 	const report = r.said[1]!.text.split("\n");
-	expect(report[0]).toMatch(
-		/^graphify: 19 nodes, 33 edges, 5 communities in \d+\.\d s\. The code_graph tool is on\.$/,
-	);
+	expect(report[0]).toBe("graphify: 19 nodes, 33 edges, 5 communities. The code_graph tool is on.");
 	expect(report[1]).toStartWith("Added graphify-out/ to .ignore");
 	expect(report[2]).toBe("Keep it current outside omp too with /graphify hooks install.");
 	expect(await fs.readFile(path.join(r.root, ".ignore"), "utf8")).toBe("graphify-out/\n");
@@ -186,7 +194,7 @@ test("update rebuilds an existing graph and refuses without one", async () => {
 	const r = await rig({ graph: true });
 	await r.command("update --force");
 	expect(r.graphifyCalls()).toEqual(["update . --force"]);
-	expect(r.said[0]?.text).toMatch(/^graphify: 19 nodes, 33 edges, 5 communities \(\d+\.\d s\)$/);
+	expect(r.said[0]?.text).toBe("graphify: 19 nodes, 33 edges, 5 communities");
 	expect(r.said[0]?.level).toBe("info");
 	expect(r.seen.refreshed).toBe(1);
 });
@@ -240,7 +248,7 @@ test("rule on writes the project rule only when there is a graph; rule off remov
 	await r.command("rule on");
 	expect(await fs.readFile(file, "utf8")).toBe(RULE_TEXT);
 	await r.command("rule status");
-	expect(r.said[2]?.text).toBe(`graphify search rule: on (${file})`);
+	expect(r.said[2]?.text).toBe(`graphify search rule: on (${tilde(file)})`);
 	await r.command("rule off");
 	expect(await Bun.file(file).exists()).toBe(false);
 	await r.command("rule off");
@@ -300,4 +308,15 @@ test("run passes arguments through, then re-reads the project; help and unknown 
 	await r.command("frobnicate");
 	expect(r.said[3]).toMatchObject({ level: "error" });
 	expect(r.said[3]?.text).toStartWith('Unknown subcommand "frobnicate".');
+});
+
+test("paths under home are shown with a tilde, and only runs long enough to notice say how long they took", () => {
+	const home = path.resolve("/home/me");
+	expect(tilde(path.join(home, "code", "app"), home)).toBe(`~${path.sep}code${path.sep}app`);
+	expect(tilde(home, home)).toBe("~");
+	expect(tilde(path.resolve("/home/mellow/app"), home)).toBe(path.resolve("/home/mellow/app"));
+	expect(tilde(path.resolve("/srv/app"), path.parse(home).root)).toBe(path.resolve("/srv/app"));
+	expect(took(999)).toBe("");
+	expect(took(1_234)).toBe("1.2 s");
+	expect(took(32_600)).toBe("33 s");
 });
