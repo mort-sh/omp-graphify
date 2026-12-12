@@ -1,0 +1,5 @@
+{
+	"$comment": "What bun scripts/omp-integration.ts checks in a real omp session (see that script).",
+	"commands": [],
+	"steps": [{ "call": "read", "arguments": { "path": "README.md" }, "expect": "# omp-integration" }]
+}

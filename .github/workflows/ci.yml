@@ -1,0 +1,96 @@
+# Shared by the mort-sh omp extensions: identical in omp-portkey-integration, omp-sidebar-extension,
+# omp-software-factory and omp-worktrunk-extension. Per-repository settings live in .config/release.json;
+# CONTRIBUTING.md describes the flow.
+#
+#   conventions  pull requests: the title and every commit subject are Conventional Commits
+#   gate         every pull request and push to main: `bun scripts/release.ts check`
+#   release      pushes to main, after the gate: `bun scripts/release.ts publish` tags the commit that bumped the
+#                package.json version, releases it and asks mort-market to pin it (a no-op once released)
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  conventions:
+    name: Conventional Commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check the pull request title and commit subjects
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          pattern='^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: [^ ]'
+          bad=0
+          check() {
+            if [ "${#2}" -gt 100 ] || ! printf '%s' "$2" | grep -Eq "$pattern"; then
+              echo "::error::$1 is not a one-line Conventional Commit of at most 100 characters: $2"
+              bad=1
+            fi
+          }
+          check "The pull request title" "$TITLE"
+          while IFS= read -r subject; do
+            case "$subject" in 'Revert "'*) continue ;; esac
+            check "Commit subject" "$subject"
+          done < <(git log --no-merges --format=%s "$BASE..$HEAD")
+          exit "$bad"
+
+  gate:
+    name: Release gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+      - name: Give git an identity (tests commit to throwaway repositories)
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@localhost
+          git config --global init.defaultBranch main
+      - name: Install from the lockfile
+        run: cd "$(jq -r .packageDir .config/release.json)" && bun ci
+      - name: Run the configured checks
+        run: bun scripts/release.ts check
+
+  release:
+    name: Release
+    needs: gate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # publish finds the commit that bumped the version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+      - name: Tag, release and pin in mort-market
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MORT_MARKET_TOKEN: ${{ secrets.MORT_MARKET_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bun scripts/release.ts publish

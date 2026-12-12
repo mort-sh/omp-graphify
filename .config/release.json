@@ -1,0 +1,6 @@
+{
+	"name": "omp-graphify",
+	"packageDir": ".",
+	"versionFiles": [],
+	"checks": ["bun run verify"]
+}
