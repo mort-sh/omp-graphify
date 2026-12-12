@@ -38,20 +38,18 @@ Requires omp 19, [Bun](https://bun.sh) 1.3.7 or newer, and graphify on `PATH`:
 uv tool install graphifyy        # or: pipx install graphifyy
 ```
 
-From the [mort-market](https://github.com/mort-sh/mort-market) catalog:
-
-```bash
-omp plugin marketplace add mort-sh/mort-market
-omp plugin install omp-graphify@mort-market
-```
-
-Or from a checkout, for one session:
+From a checkout:
 
 ```bash
 git clone https://github.com/mort-sh/omp-graphify
-cd omp-graphify && bun install
-omp --extension path/to/omp-graphify/src/extension.ts
+(cd omp-graphify && bun install)
+cd your-project
+omp --extension ../omp-graphify/src/extension.ts      # this session only
 ```
+
+To load it in every session, add the checkout's path to the `extensions:` list in `~/.omp/agent/config.yml`. Once a
+release is listed in the [mort-market](https://github.com/mort-sh/mort-market) catalog, it also installs with
+`omp plugin install omp-graphify@mort-market`.
 
 Then, in a project:
 

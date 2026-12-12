@@ -69,7 +69,7 @@ docs/findings.md    measurements, the omp mechanisms tried, decisions, and what 
 
 ## Release
 
-[mort-market](https://github.com/mort-sh/mort-market) is the omp catalog users install this extension from
-(`omp plugin install omp-graphify@mort-market`); it pins each release's commit. `bun scripts/release.ts prepare
+[mort-market](https://github.com/mort-sh/mort-market) is the omp catalog the mort-sh extensions are installed from; it
+pins each release's commit. This extension is not listed there until its first release. `bun scripts/release.ts prepare
 <patch|minor|major|x.y.z>` opens the release pull request; merging it makes CI tag `vX.Y.Z` and publish the GitHub
 release. Never tag or bump the version by hand.
