@@ -2,6 +2,7 @@
  * The `code_graph` tool: one tool, one `op` per graphify lookup. The lookups themselves are graphify's (`graphify
  * def`, `callers`, `query`, ...); this module maps arguments, runs the CLI at the graph root and shapes the answer.
  */
+import * as path from "node:path";
 import { cleanOutput, EXIT_AMBIGUOUS, EXIT_NOT_FOUND, INSTALL_HINT, type Run } from "./cli";
 import { formatHit, type GraphIndex } from "./graph";
 import { TOOL_NAME } from "./guard";
@@ -114,7 +115,15 @@ export async function answer(
 			details,
 		};
 	}
-	const mapped = toolArgs(params);
+	// graphify runs in the graph's root and names files from there; the session may sit in a package below it.
+	const nested = path.resolve(cwd) !== path.resolve(root);
+	const index = deps.indexOf(root);
+	let asked = params;
+	if (nested && index && params.target) {
+		const fromRoot = path.relative(root, path.resolve(cwd, params.target)).replaceAll("\\", "/");
+		if (!index.hasFile(params.target) && index.hasFile(fromRoot)) asked = { ...params, target: fromRoot };
+	}
+	const mapped = toolArgs(asked);
 	if ("error" in mapped) return { text: `${TOOL_NAME}: ${mapped.error}. ${OP_HELP}`, isError: true, details };
 	const result = await deps.run(deps.bin(), mapped.args, { cwd: root, timeoutMs: LOOKUP_TIMEOUT_MS, signal });
 	details.code = result.code;
@@ -123,11 +132,12 @@ export async function answer(
 	let text = cleanOutput(result.stdout) || cleanOutput(result.stderr);
 	if (result.code === EXIT_NOT_FOUND) {
 		// graphify's own advice here names its CLI; the index knows what the name could have been.
-		const close = deps.indexOf(root)?.similar([params.target ?? ""], 5) ?? [];
+		const close = index?.similar([params.target ?? ""], 5) ?? [];
 		text = `No node matches "${params.target}".`;
 		if (close.length > 0)
 			text += `\nClosest names in the graph:\n${close.map(hit => `  ${formatHit(hit)}`).join("\n")}`;
 		else text += ' Try op "query" with a description instead of a name.';
+		if (nested && close.length > 0) text += `\n[paths are relative to ${root}]`;
 		return { text, isError: false, details };
 	}
 	if (result.code !== 0 && result.code !== EXIT_AMBIGUOUS) {
@@ -137,6 +147,7 @@ export async function answer(
 	if (Buffer.byteLength(text) > MAX_OUTPUT_BYTES) {
 		text = `${Buffer.from(text).subarray(0, MAX_OUTPUT_BYTES).toString("utf8")}\n[cut at ${MAX_OUTPUT_BYTES} bytes: narrow the question, lower depth, or ask about one symbol]`;
 	}
+	if (nested) text += `\n[paths are relative to ${root}]`;
 	const stale = deps.staleNote(root);
 	if (stale) text += `\n[graph: ${stale}; line numbers in those files may have moved]`;
 	return { text, isError: false, details };

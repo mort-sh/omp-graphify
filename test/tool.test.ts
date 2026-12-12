@@ -47,7 +47,7 @@ async function rig(reply: Reply, over: Partial<ToolDeps> = {}) {
 
 test("an answer is graphify's output, run at the graph root, without its tips", async () => {
 	const r = await rig(() => ok("openPane()  src/launch.ts:L20\nTip: set GEMINI_API_KEY\n"));
-	const result = await answer({ op: "def", target: "openPane" }, "/repo/src", r.deps);
+	const result = await answer({ op: "def", target: "openPane" }, "/repo", r.deps);
 	expect(result).toEqual({
 		text: "openPane()  src/launch.ts:L20",
 		isError: false,
@@ -124,4 +124,21 @@ test("an empty answer says so, a long one is cut, and a lagging graph is flagged
 	expect((await answer({ op: "def", target: "openPane" }, "/repo", stale.deps)).text).toEndWith(
 		"\n[graph: 2 files edited since the last update; line numbers in those files may have moved]",
 	);
+});
+
+test("from a directory below the graph root, file targets are read from there and the answer says where its paths start", async () => {
+	const r = await rig(() => ok("launch.ts\n  openPane()  L20\n"));
+	const outline = await answer({ op: "outline", target: "launch.ts" }, "/repo/src", r.deps);
+	expect(r.calls[0]).toEqual({ program: "graphify", args: ["outline", "src/launch.ts"], cwd: "/repo" });
+	expect(outline.text).toBe("launch.ts\n  openPane()  L20\n[paths are relative to /repo]");
+
+	// A name, or a path the graph does not have from there, goes through as it was given.
+	await answer({ op: "def", target: "openPane" }, "/repo/src", r.deps);
+	expect(r.calls[1]?.args).toEqual(["def", "openPane"]);
+	await answer({ op: "outline", target: "src/launch.ts" }, "/repo/src", r.deps);
+	expect(r.calls[2]?.args).toEqual(["outline", "src/launch.ts"]);
+
+	const none = await rig(() => ok("", 4));
+	const missed = await answer({ op: "def", target: "open_pane" }, "/repo/src", none.deps);
+	expect(missed.text).toEndWith("[paths are relative to /repo]");
 });
