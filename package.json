@@ -1,7 +1,7 @@
 {
   "type": "module",
   "name": "omp-graphify",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "graphify code knowledge graph for omp: a code_graph tool, graph-backed recovery for failed searches, background graph updates and /graphify",
   "license": "MIT",
   "author": "mort-sh",
