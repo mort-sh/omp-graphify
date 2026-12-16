@@ -5,9 +5,9 @@ omp-graphify is one of the mort-sh omp extensions, with
 [omp-sidebar-extension](https://github.com/mort-sh/omp-sidebar-extension),
 [omp-software-factory](https://github.com/mort-sh/omp-software-factory) and
 [omp-worktrunk-extension](https://github.com/mort-sh/omp-worktrunk-extension). Users install them from the
-[mort-market](https://github.com/mort-sh/mort-market) catalog. All four follow the conventions below, share
-`scripts/release.ts`, `scripts/omp-integration.ts`, the workflows, `.github/omp-integration.Dockerfile` and the issue and
-pull request templates word for word, and keep their own settings in `.config/release.json` and
+[mort-market](https://github.com/mort-sh/mort-market) catalog. All four follow the conventions below, share the
+`Makefile`, `scripts/release.ts`, `scripts/omp-integration.ts`, the workflows, `.github/omp-integration.Dockerfile` and
+the issue and pull request templates word for word, and keep their own settings in `.config/release.json` and
 `.config/omp-integration.json`. Change a shared file in all four repositories at once.
 
 ## Commits
@@ -40,7 +40,8 @@ trailer would survive them. CI rejects a pull request whose title or commit subj
 - Branch from `main`. Worktrees go through worktrunk: `wt switch --create <branch>`.
 - The title is a Conventional Commit subject: pull requests are squash-merged and the title becomes the commit on `main`.
 - Fill in the template. CI's **Release gate** runs `bun scripts/release.ts check`, the checks in
-  `.config/release.json`; run the same command before you push. **omp integration** must pass too (below).
+  `.config/release.json`; run the same command (`make all`) before you push. **omp integration** must pass too (below).
+  `make help` lists the other shortcuts.
 - A change users can see adds a line under `## Unreleased` in `CHANGELOG.md`, written for users: what changed for them,
   not how.
 - Regenerate the README pictures with `bun run screenshots` when what omp shows, or text the pictures quote, changes.
@@ -74,6 +75,7 @@ release's section is its GitHub release notes.
 ```bash
 bun scripts/release.ts prepare minor --dry-run   # what would be released: version, files, notes
 bun scripts/release.ts prepare minor             # or patch, major, X.Y.Z
+make deploy VERSION=minor                        # the same prepare; VERSION defaults to patch
 ```
 
 1. `prepare` starts `release/vX.Y.Z` from `origin/main`, moves the `## Unreleased` notes under `## X.Y.Z - <today>`,
