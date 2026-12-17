@@ -58,6 +58,8 @@ export function toolArgs(params: ToolParams): { args: string[] } | { error: stri
 		params.depth !== undefined ? ["--depth", String(Math.min(6, Math.max(1, Math.trunc(params.depth))))] : [];
 	if (params.op === "hubs") return { args: ["god-nodes", "--top", String(clampTop(target))] };
 	if (!target) return { error: `op "${params.op}" needs a target` };
+	// graphify would read a leading "-" as one of its own options, not as the name or question.
+	if (target.startsWith("-")) return { error: `the target cannot start with "-"` };
 	switch (params.op) {
 		case "query": {
 			const budget = Math.min(20_000, Math.max(200, Math.trunc(params.budget ?? QUERY_BUDGET)));
@@ -66,6 +68,7 @@ export function toolArgs(params: ToolParams): { args: string[] } | { error: stri
 		case "path": {
 			const to = params.to?.trim();
 			if (!to) return { error: 'op "path" needs both target and to' };
+			if (to.startsWith("-")) return { error: `"to" cannot start with "-"` };
 			return { args: ["path", target, to] };
 		}
 		case "callers":

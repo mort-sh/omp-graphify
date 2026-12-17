@@ -31,6 +31,12 @@ test("toolArgs refuses a call without what its op needs", () => {
 	expect(toolArgs({ op: "path", target: "a" })).toEqual({ error: 'op "path" needs both target and to' });
 });
 
+test("toolArgs never passes a target or `to` that graphify would read as an option", () => {
+	for (const op of OPS.filter(op => op !== "hubs"))
+		expect(toolArgs({ op, target: " --help" })).toEqual({ error: 'the target cannot start with "-"' });
+	expect(toolArgs({ op: "path", target: "a", to: "-o" })).toEqual({ error: '"to" cannot start with "-"' });
+});
+
 async function rig(reply: Reply, over: Partial<ToolDeps> = {}) {
 	const fake = fakeRun(reply);
 	const index = await fixtureIndex();

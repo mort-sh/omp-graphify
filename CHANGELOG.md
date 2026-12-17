@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `code_graph` refuses a target (or `to`) that starts with `-`, which graphify would have read as one of its own options instead of the name or question.
+
 ## 0.1.0 - 2026-12-14
 
 - `code_graph` tool: where a symbol is defined, its callers and callees, a file's outline and importers, covering tests, what a change affects, shortest paths and plain-language questions, answered from the project's graphify graph. Offered only while the project has a graph.
