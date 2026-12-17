@@ -7,7 +7,7 @@ body:
       value: >-
         Thanks for reporting it. Search the open issues first, and leave out API keys, internal hostnames and anything
         else private. Problems installing from the catalog belong in
-        [mort-market](https://github.com/mort-sh/mort-market/issues).
+        [mort-mart](https://github.com/mort-sh/mort-mart/issues).
   - type: textarea
     id: what
     attributes:

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The mort-sh catalog is now called mort-mart: install with `omp plugin install omp-graphify@mort-mart` after `omp plugin marketplace add mort-sh/mort-mart`.
 - `code_graph` refuses a target (or `to`) that starts with `-`, which graphify would have read as one of its own options instead of the name or question.
 
 ## 0.1.0 - 2026-12-14

@@ -49,8 +49,8 @@ omp --extension ../omp-graphify/src/extension.ts      # this session only
 ```
 
 To load it in every session, add the checkout's path to the `extensions:` list in `~/.omp/agent/config.yml`. Once a
-release is listed in the [mort-market](https://github.com/mort-sh/mort-market) catalog, it also installs with
-`omp plugin install omp-graphify@mort-market`.
+release is listed in the [mort-mart](https://github.com/mort-sh/mort-mart) catalog, it also installs with
+`omp plugin install omp-graphify@mort-mart`.
 
 Then, in a project:
 

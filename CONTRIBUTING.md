@@ -5,7 +5,7 @@ omp-graphify is one of the mort-sh omp extensions, with
 [omp-sidebar-extension](https://github.com/mort-sh/omp-sidebar-extension),
 [omp-software-factory](https://github.com/mort-sh/omp-software-factory) and
 [omp-worktrunk-extension](https://github.com/mort-sh/omp-worktrunk-extension). Users install them from the
-[mort-market](https://github.com/mort-sh/mort-market) catalog. All four follow the conventions below, share the
+[mort-mart](https://github.com/mort-sh/mort-mart) catalog. All four follow the conventions below, share the
 `Makefile`, `scripts/release.ts`, `scripts/omp-integration.ts`, the workflows, `.github/omp-integration.Dockerfile` and
 the issue and pull request templates word for word, and keep their own settings in `.config/release.json` and
 `.config/omp-integration.json`. Change a shared file in all four repositories at once.
@@ -32,7 +32,7 @@ type(scope): what the change does, in the imperative
 
 The scope is optional and names the area (`guard`, `graph`, `tool`). `!` after the type or scope (`feat!:`) marks a
 breaking change. Keep the subject under 72 characters; add a body only when the reason is not obvious from the diff.
-Never add `Co-Authored-By` or other trailers: mort-market's identity-scrub hooks rewrite author identities, and a
+Never add `Co-Authored-By` or other trailers: mort-mart's identity-scrub hooks rewrite author identities, and a
 trailer would survive them. CI rejects a pull request whose title or commit subjects do not follow this.
 
 ## Pull requests
@@ -48,7 +48,7 @@ trailer would survive them. CI rejects a pull request whose title or commit subj
 
 ## Integration with omp
 
-`bun scripts/omp-integration.ts` installs the extension into a throwaway omp home the way mort-market does
+`bun scripts/omp-integration.ts` installs the extension into a throwaway omp home the way mort-mart does
 (`omp plugin marketplace add`, then `omp plugin install`) and drives real omp sessions with it against a stub model on
 127.0.0.1. It checks that omp offers the extension's tools and lists its slash commands, that each step in
 `.config/omp-integration.json` works (a tool call, a prompt, or a command typed into omp's TUI), and that omp logged no
@@ -84,10 +84,10 @@ make deploy VERSION=minor                        # the same prepare; VERSION def
 2. Merge the pull request. On `main`, CI runs `bun scripts/release.ts publish`: it tags the commit that bumped the
    version, the merged release pull request, `vX.Y.Z` (annotated) and publishes the GitHub release with the changelog
    section as notes. A repository's first version, never bumped, is not tagged; its next release is the first.
-3. mort-market pins the release: its **Sync releases** workflow moves the catalog entry (`sha` and `version`), the
+3. mort-mart pins the release: its **Sync releases** workflow moves the catalog entry (`sha` and `version`), the
    submodule, the README row and the pictures to the tag, runs its checks and pushes. It runs every hour; `publish`
    starts it at once when it can (with your `gh` login when run locally, or the optional `MORT_MARKET_TOKEN` secret, a
-   token that may run workflows in mort-market).
+   token that may run workflows in mort-mart).
 
 Every release is a `vX.Y.Z` tag with a GitHub release, made by `publish` and nothing else: do not tag by hand. If the
 release job fails, fix the cause and re-run it, or run `bun scripts/release.ts publish` from an up-to-date `main`: it
@@ -96,4 +96,4 @@ finishes whatever is missing and does nothing once the tag and the release exist
 ## Issues
 
 Use the bug report or feature request form. Problems installing from the catalog, or a catalog that lists the wrong
-version, belong in [mort-market](https://github.com/mort-sh/mort-market/issues).
+version, belong in [mort-mart](https://github.com/mort-sh/mort-mart/issues).
