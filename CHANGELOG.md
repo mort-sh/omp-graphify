@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-17
+
 - `code_graph` refuses a target (or `to`) that starts with `-`, which graphify would have read as one of its own options instead of the name or question.
 
 ## 0.1.0 - 2026-12-14
