@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-17
+
 - The mort-sh catalog is now called mort-mart: install with `omp plugin install omp-graphify@mort-mart` after `omp plugin marketplace add mort-sh/mort-mart`.
 
 ## 0.1.1 - 2026-12-17
