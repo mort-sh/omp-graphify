@@ -13,25 +13,25 @@
  *   bun scripts/release.ts publish [--dry-run]
  *       For the version in package.json at HEAD (CI runs it on every push to main): tags the commit that bumped the
  *       version to it `v<version>` (annotated) unless that tag exists, creates the GitHub release from the changelog
- *       notes unless it exists, and asks mort-market to pin the release. Does nothing when both exist, or when the
+ *       notes unless it exists, and asks mort-mart to pin the release. Does nothing when both exist, or when the
  *       version was never bumped (a repository's first version is released by the next bump). Needs full history.
  *   bun scripts/release.ts notes [<version>]
  *       Prints a version's changelog notes (default: the version in package.json).
  *
- * mort-market (github.com/mort-sh/mort-market) pins every extension's newest `v*` tag on its own: its sync-releases
+ * mort-mart (github.com/mort-sh/mort-mart) pins every extension's newest `v*` tag on its own: its sync-releases
  * workflow runs hourly, and `publish` starts it at once with `gh workflow run` (in CI only when the MORT_MARKET_TOKEN
- * secret is set; a token that may run workflows in mort-market).
+ * secret is set; a token that may run workflows in mort-mart).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { parseArgs } from "node:util";
 
-const MARKET_REPO = "mort-sh/mort-market";
+const MARKET_REPO = "mort-sh/mort-mart";
 const MARKET_WORKFLOW = "sync-releases.yml";
 const BASE = "main";
 
 export interface ReleaseConfig {
-	/** The entry's name in mort-market's catalog; also the repository name under mort-sh. */
+	/** The entry's name in mort-mart's catalog; also the repository name under mort-sh. */
 	name: string;
 	/** Directory with package.json and CHANGELOG.md, relative to the repository root. */
 	packageDir: string;
@@ -309,7 +309,7 @@ function prepare(r: Repo, spec: string, dryRun: boolean): void {
 	if (!show(["git", "push", "-q", "-u", "origin", branch], root)) throw new Failure(`pushing ${branch} failed`);
 	const body = [
 		`Releases ${config.name} ${tag}. Merging it tags the resulting commit on main \`${tag}\`, publishes the GitHub release with`,
-		"the notes below and pins it in mort-market.",
+		"the notes below and pins it in mort-mart.",
 		"",
 		notes,
 	].join("\n");
@@ -368,18 +368,18 @@ function publish(r: Repo, dryRun: boolean): void {
 	syncMarket(config.name, root);
 }
 
-/** Starts mort-market's sync now; its hourly schedule picks the release up when this cannot. */
+/** Starts mort-mart's sync now; its hourly schedule picks the release up when this cannot. */
 function syncMarket(name: string, root: string): void {
 	const token = process.env.MORT_MARKET_TOKEN;
 	if (process.env.CI && !token) {
-		log(`no MORT_MARKET_TOKEN: mort-market's hourly sync will pin this release`);
+		log(`no MORT_MARKET_TOKEN: mort-mart's hourly sync will pin this release`);
 		return;
 	}
 	const argv = ["gh", "workflow", "run", MARKET_WORKFLOW, "-R", MARKET_REPO, "-f", `entry=${name}`];
 	if (show(argv, root, token ? { GH_TOKEN: token } : undefined)) {
 		log(`started ${MARKET_REPO}'s ${MARKET_WORKFLOW} for ${name}`);
 	} else {
-		log(`could not start ${MARKET_WORKFLOW}; mort-market's hourly sync will pin this release`);
+		log(`could not start ${MARKET_WORKFLOW}; mort-mart's hourly sync will pin this release`);
 	}
 }
 
@@ -390,7 +390,7 @@ const USAGE = `usage: bun scripts/release.ts <command>
   check                                     run the release gate (configured checks)
   prepare <x.y.z|major|minor|patch> [--dry-run]
                                             open the release pull request
-  publish [--dry-run]                       tag and release the version at HEAD, then pin it in mort-market
+  publish [--dry-run]                       tag and release the version at HEAD, then pin it in mort-mart
   notes [<version>]                         print a version's changelog notes`;
 
 function main(argv: string[]): void {

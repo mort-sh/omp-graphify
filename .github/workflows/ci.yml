@@ -5,7 +5,7 @@
 #   conventions  pull requests: the title and every commit subject are Conventional Commits
 #   gate         every pull request and push to main: `bun scripts/release.ts check`
 #   release      pushes to main, after the gate: `bun scripts/release.ts publish` tags the commit that bumped the
-#                package.json version, releases it and asks mort-market to pin it (a no-op once released)
+#                package.json version, releases it and asks mort-mart to pin it (a no-op once released)
 name: CI
 
 on:
@@ -86,7 +86,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
-      - name: Tag, release and pin in mort-market
+      - name: Tag, release and pin in mort-mart
         env:
           GH_TOKEN: ${{ github.token }}
           MORT_MARKET_TOKEN: ${{ secrets.MORT_MARKET_TOKEN }}

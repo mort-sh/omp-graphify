@@ -6,7 +6,7 @@
  * Everything runs in a throwaway HOME (omp's agent dir included), so your omp config, credentials and plugins are
  * never read or written:
  *
- * 1. The extension is installed the way mort-market installs it: its tracked files go into a local marketplace, then
+ * 1. The extension is installed the way mort-mart installs it: its tracked files go into a local marketplace, then
  *    `omp plugin marketplace add` and `omp plugin install <name>@<marketplace>` (omp copies the plugin into its cache
  *    and runs `bun install --production` there). `omp plugin doctor` must report no errors.
  * 2. omp starts in RPC mode on a stub OpenAI-compatible model served from 127.0.0.1. The extension's tools must be
@@ -388,7 +388,7 @@ async function integrate(config: Config, keep: boolean): Promise<number> {
 			}
 		}
 
-		// A local marketplace holding this checkout's plugin, as mort-market lists it.
+		// A local marketplace holding this checkout's plugin, as mort-mart lists it.
 		copyTracked(packageDir, path.join(market, "plugins", name));
 		fs.mkdirSync(path.join(market, ".omp-plugin"));
 		fs.writeFileSync(
