@@ -9,6 +9,7 @@ import { cleanOutput, INSTALL_HINT, type Run } from "./cli";
 import { findProjectRoot, type GraphCache } from "./graph";
 import { TOOL_NAME } from "./guard";
 import {
+	DEFAULT_SETTINGS,
 	ENUM_VALUES,
 	SETTING_HELP,
 	SETTING_KEYS,
@@ -17,6 +18,7 @@ import {
 	saveSettings,
 	setSetting,
 } from "./settings";
+import type { PanelSetting, SettingsModel } from "./settings-panel";
 import { answer, OPS, type Op, type ToolDeps } from "./tool";
 import { staleness, type Updater } from "./updater";
 
@@ -42,7 +44,7 @@ export const HELP = [
 	"/graphify update [--force]     rebuild the graph now",
 	"/graphify hooks [install|uninstall|status]   graphify's git hooks: rebuild after commit, checkout, merge and rewrite",
 	"/graphify rule [on|off|status] a project rule that stops shell text searches once and points at the graph",
-	"/graphify config [key] [value] settings: mode, threshold, auto, surface, bin",
+	"/graphify config [key] [value] settings: the settings panel, or show or set mode, threshold, auto, surface, bin",
 	"/graphify query <question>     ask the graph; also: explain <name>, def <name>, callers <name>, path <a> <b>",
 	"/graphify run <args>           run the graphify CLI at the graph root (export, cluster-only, benchmark, ...)",
 ].join("\n");
@@ -254,6 +256,52 @@ async function update(cwd: string, app: App, say: Say, force: boolean) {
 			level: result.ok ? "info" : "error",
 		},
 	);
+}
+
+const SETTING_KINDS: Record<SettingKey, PanelSetting["kind"]> = {
+	mode: "choice",
+	threshold: "number",
+	auto: "choice",
+	surface: "choice",
+	bin: "text",
+};
+
+/** What a saved change says; `surface` applies only when omp restarts. */
+const savedText = (app: App, key: SettingKey) =>
+	`${key} set to ${String(app.settings[key])}${key === "surface" ? " (applies when omp restarts)" : ""}`;
+
+/** The settings for the settings panel (`/graphify config`): every change is saved and redraws the status line. */
+export function settingsModel(app: App, cwd: string): SettingsModel {
+	const save = (key: SettingKey): string => {
+		saveSettings(app.settings, app.settingsFile);
+		app.refresh(cwd);
+		return savedText(app, key);
+	};
+	return {
+		title: "graphify settings",
+		file: tilde(app.settingsFile),
+		settings: () =>
+			SETTING_KEYS.map(key => ({
+				key,
+				kind: SETTING_KINDS[key],
+				value: app.settings[key],
+				fallback: DEFAULT_SETTINGS[key],
+				...(key in ENUM_VALUES ? { choices: ENUM_VALUES[key as keyof typeof ENUM_VALUES] } : {}),
+				summary: SETTING_HELP[key],
+				...(key === "surface" ? { restart: true } : {}),
+			})),
+		set(key, value) {
+			const name = key as SettingKey;
+			const result = setSetting(app.settings, name, String(value));
+			if (!result.ok) throw new Error(result.error);
+			return save(name);
+		},
+		reset(key) {
+			const name = key as SettingKey;
+			(app.settings as unknown as Record<SettingKey, unknown>)[name] = DEFAULT_SETTINGS[name];
+			return save(name);
+		},
+	};
 }
 
 async function config(rest: string[], cwd: string, app: App, say: Say) {

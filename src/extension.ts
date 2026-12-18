@@ -15,10 +15,11 @@
 import * as path from "node:path";
 import { type ExtensionAPI, type ExtensionContext, unwrapHashlineHeaderPath } from "@oh-my-pi/pi-coding-agent";
 import { type Run, run as realRun } from "./cli";
-import { type App, completions, graphifyCommand, type Say } from "./commands";
+import { type App, completions, graphifyCommand, type Say, settingsModel, words } from "./commands";
 import { findGraphRoot, GraphCache } from "./graph";
 import { consultsGraph, Guard, lookupOf, outcomeOf, TOOL_NAME } from "./guard";
 import { defaultSettingsPath, loadSettings } from "./settings";
+import { openSettingsPanel } from "./settings-panel";
 import { answer, OP_HELP, OPS, TOOL_DESCRIPTION, TOOL_LABEL, type ToolParams } from "./tool";
 import { fileCheckedStore, staleness, Updater } from "./updater";
 
@@ -253,6 +254,9 @@ export function createExtension(deps: Deps = defaultDeps()) {
 					});
 				};
 				try {
+					// `/graphify config` alone opens the settings panel; without a TUI it lists the settings as before.
+					if (words(args).join(" ") === "config" && (await openSettingsPanel(ctx, settingsModel(app, ctx.cwd))))
+						return;
 					await graphifyCommand(args, ctx.cwd, app, say);
 				} catch (error) {
 					ctx.ui.notify(`graphify: ${error instanceof Error ? error.message : String(error)}`, "error");
