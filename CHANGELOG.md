@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-18
+
 - `/graphify config` opens a settings panel: pick a setting with the arrow keys, change it with Enter, step a choice with ←→ and reset it with `r`. Every change is saved at once. `/graphify config <key> <value>` still sets one from the prompt.
 
 ## 0.1.2 - 2026-12-17
