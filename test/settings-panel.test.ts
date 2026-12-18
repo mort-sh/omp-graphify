@@ -18,8 +18,8 @@ import {
 	type PanelLine,
 	type PanelSetting,
 	plainKeys,
-	type SettingValue,
 	type SettingsModel,
+	type SettingValue,
 	scrollWindow,
 	settingsPanelNode,
 	settingsView,
@@ -31,7 +31,7 @@ beforeEach(() => setCurrentTheme(loadThemeSync("dark", { symbolPreset: "unicode"
 afterEach(() => setCurrentTheme(original));
 
 /** A model over a plain object, with the same checks an extension makes. */
-function fakeModel(over: Partial<Record<string, SettingValue>> = {}) {
+function fakeModel(over: Record<string, SettingValue> = {}) {
 	const defaults: Record<string, SettingValue> = {
 		mode: "assist",
 		enabled: true,
