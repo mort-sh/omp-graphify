@@ -10,6 +10,10 @@ omp-graphify is one of the mort-sh omp extensions, with
 the issue and pull request templates word for word, and keep their own settings in `.config/release.json` and
 `.config/omp-integration.json`. Change a shared file in all four repositories at once.
 
+The settings panel, `src/settings-panel.ts` with its test `test/settings-panel.test.ts`, is shared the same way by
+every extension but omp-software-factory, whose `/factory` panel it is modelled on. Each extension opens it from its
+settings command and hands it a model of its own settings.
+
 ## Commits
 
 One logical change per commit, with a one-line [Conventional Commits](https://www.conventionalcommits.org/) subject:

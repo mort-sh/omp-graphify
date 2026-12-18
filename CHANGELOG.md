@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `/graphify config` opens a settings panel: pick a setting with the arrow keys, change it with Enter, step a choice with ←→ and reset it with `r`. Every change is saved at once. `/graphify config <key> <value>` still sets one from the prompt.
+
 ## 0.1.2 - 2026-12-17
 
 - The mort-sh catalog is now called mort-mart: install with `omp plugin install omp-graphify@mort-mart` after `omp plugin marketplace add mort-sh/mort-mart`.

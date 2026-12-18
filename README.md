@@ -163,7 +163,8 @@ long as it took. The status line shows the graph's size and `(updating)` or `(st
 | `/graphify update [--force]` | rebuild it now |
 | `/graphify hooks [install\|uninstall\|status]` | graphify's git hooks |
 | `/graphify rule [on\|off\|status]` | the project rule that redirects shell searches |
-| `/graphify config [key] [value]` | show or change a setting |
+| `/graphify config` | the settings panel: ↑↓ pick a setting, Enter changes it, ←→ step a choice, `r` resets it to its default |
+| `/graphify config [key] [value]` | show or change one setting |
 | `/graphify query <question>` | ask the graph; the answer joins the conversation. Also `def`, `callers`, `callees`, `explain`, `path <a> <b>` and the other ops |
 | `/graphify run <args>` | run the graphify CLI at the graph root: `export obsidian`, `extract`, `cluster-only`, `benchmark`, ... |
 
@@ -180,7 +181,8 @@ see. The answers of `query`, `def` and the other lookups do join the conversatio
 
 ## Settings
 
-Stored in `omp-graphify.json` in omp's agent directory; change them with `/graphify config <key> <value>`.
+Stored in `omp-graphify.json` in omp's agent directory. `/graphify config` opens the settings panel, where every change
+is saved at once; `/graphify config <key> <value>` sets one from the prompt.
 
 | Key | Values | Default | |
 |---|---|---|---|
