@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Regenerates the README pictures in docs/images/ (`bun run screenshots`); `--check` writes nothing and fails when a
-// picture on disk differs from what omp draws now.
+// picture on disk differs from what omp draws now; `--print` also prints each screen as text. Scene names limit the run.
 //
 // Every picture is omp's own screen. The script starts the omp this repository is locked to (node_modules/.bin/omp)
 // in a pseudo-terminal with this extension loaded, in a throwaway home, on a copy of test/fixtures/project; types one
@@ -9,8 +9,9 @@
 //   - the model is a scripted stand-in on 127.0.0.1 that makes the tool calls each scene lists and then says its line;
 //   - graphify is test/fixtures/graphify-replay.ts, which replays what graphify printed for the same commands in the
 //     same project (`bun scripts/fixtures.ts` records them, and a test compares them with the installed graphify).
-// The script itself draws only the window frame. It changes one thing in what omp drew: the elapsed time omp prints
-// under a shell command is set to 40ms, so that two runs give identical files. Rows above the prompt (omp's banner,
+// The script itself draws only the window frame. It changes two things in what omp drew, so that two runs give
+// identical files: the elapsed time omp prints under a shell command is set to 40ms, and the one it sometimes adds to
+// the command's header is blanked. Rows above the prompt (omp's banner,
 // with a tip chosen at random) are cut off.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -52,6 +53,9 @@ interface Scene {
 	title: string;
 	/** What is typed into omp. */
 	prompt: string;
+	/** Keys sent once the screen shows `until`, each followed by a pause (`\x1b[C` is →); then `after` is waited for. */
+	keys?: string[];
+	after?: RegExp;
 	/** The scripted model's turns: tool calls, then its closing line. */
 	replies?: ({ tools: ToolCall[] } | { text: string })[];
 	/** Settings of the extension for this scene, beside `bin`. */
@@ -250,6 +254,11 @@ async function capture(scene: Scene): Promise<Grid> {
 		await Bun.sleep(300);
 		pty.write("\r");
 		await settle(screen => scene.until.test(screen), 1_500, 60_000);
+		for (const key of scene.keys ?? []) {
+			pty.write(key);
+			await Bun.sleep(300);
+		}
+		if (scene.after) await settle(screen => scene.after!.test(screen), 1_000, 30_000);
 		check(term.buffer.active.baseY === 0, `${scene.name}: the screen scrolled; raise ROWS`);
 		const grid = cells(term);
 		pty.close?.();
@@ -298,6 +307,21 @@ function steadyDurations(grid: Grid): void {
 	}
 }
 
+/**
+ * omp adds how long a shell command took to its header (`exit 1 · 16ms`) when it took long enough to notice, which
+ * depends on the machine. Blank it, so the header reads `exit 1` on every run.
+ */
+function steadyHeaders(grid: Grid): void {
+	for (const row of grid) {
+		// One UTF-16 unit per cell (anything wider, and a wide character's right half, as a space): offsets are cells.
+		const text = row.map(cell => (cell.ch.length === 1 ? cell.ch : " ")).join("");
+		const match = /exit \d+( · \d+(?:\.\d+)?m?s)/.exec(text);
+		if (!match) continue;
+		const start = match.index + match[0].length - match[1]!.length;
+		for (let x = start; x < start + match[1]!.length; x++) row[x] = { ...(row[x] as Cell), ch: " " };
+	}
+}
+
 const has = (grid: Grid, text: string) => check(locate(grid, text).length > 0, `the picture lacks "${text}"`);
 const lacks = (grid: Grid, text: string) => check(locate(grid, text).length === 0, `the picture shows "${text}"`);
 /** `text` and `also` appear on the same row. */
@@ -334,7 +358,9 @@ const SCENES: Scene[] = [
 			sameRow(grid, 'op="callers"', 'target="openPane"');
 			once(grid, "src/app.ts:5  startApp()");
 			once(grid, ANSWER_DRAWN);
-			once(grid, "graph 19");
+			// The box under the prompt shows the graph.
+			once(grid, "graphify · assist · 19 nodes · 33 edges · 5 communities");
+			once(grid, "up to date · built outside git · 4 code files");
 		},
 	},
 	{
@@ -366,29 +392,62 @@ const SCENES: Scene[] = [
 		name: "init",
 		title: "omp — /graphify init",
 		prompt: "/graphify init",
-		from: "╭",
+		from: "╭─ graphify · init",
 		graph: false,
 		until: /hooks install/,
 		expect(grid) {
-			once(grid, "graphify: 19 nodes, 33 edges, 5 communities. The code_graph tool is on.");
+			once(grid, "19 nodes, 33 edges, 5 communities. The code_graph tool is on.");
 			once(grid, "Keep it current outside omp too with /graphify hooks install.");
-			// The status line picked the new graph up.
-			once(grid, "graph 19");
+			// The box under the prompt picked the new graph up.
+			once(grid, "graphify · assist · 19 nodes · 33 edges · 5 communities");
 		},
 	},
 	{
 		name: "status",
+		title: "omp — /graphify status",
+		prompt: "/graphify status",
+		from: "╭─ graphify · up to date",
+		graph: true,
+		until: /settings\s+~\/\.omp/,
+		expect(grid) {
+			once(grid, "19 nodes · 33 edges · 5 communities · 4 code files");
+			sameRow(grid, "built     ", "outside git");
+			once(grid, "not installed · /graphify hooks install");
+			once(grid, "assist · threshold 3 · auto turn");
+			once(grid, "code_graph as a top-level tool");
+			once(grid, "0.9.129");
+		},
+	},
+	{
+		name: "panel",
 		title: "omp — /graphify",
 		prompt: "/graphify",
-		from: "╭",
+		from: "╭─ Graphify",
 		graph: true,
-		until: /mode assist/,
+		until: /update.now/,
 		expect(grid) {
-			once(grid, "graphify 0.9.129");
-			has(grid, "(19 nodes, 33 edges, 5 communities, 4");
-			once(grid, "built outside git, up to date");
-			once(grid, "git hooks: not installed (/graphify hooks install); search rule: off");
-			once(grid, "mode assist (threshold 3), auto turn, code_graph as a top-level tool");
+			for (const tab of ["Overview", "Settings", "Graph", "Help"]) has(grid, tab);
+			once(grid, "up to date");
+			once(grid, "19 nodes · 33 edges · 5 communities · 4 code files");
+			// The hint row joins each key to its word with a no-break space.
+			once(grid, "update\u00a0now");
+		},
+	},
+	{
+		name: "panel-graph",
+		title: "omp — /graphify, Graph tab",
+		prompt: "/graphify",
+		from: "╭─ Graphify",
+		graph: true,
+		until: /update.now/,
+		keys: ["\x1b[C", "\x1b[C"],
+		after: /most used/,
+		expect(grid) {
+			once(grid, "largest communities");
+			once(grid, "most used");
+			has(grid, "openPane()");
+			once(grid, "explain");
+			once(grid, "callers");
 		},
 	},
 ];
@@ -404,8 +463,11 @@ if (import.meta.main) {
 	mkdirSync(outDir, { recursive: true });
 	for (const scene of SCENES) {
 		if (only.length > 0 && !only.includes(scene.name)) continue;
-		const grid = crop(await capture(scene), scene);
+		const captured = await capture(scene);
+		if (process.argv.includes("--print")) console.log(`--- ${scene.name}\n${gridText(captured)}`);
+		const grid = crop(captured, scene);
 		steadyDurations(grid);
+		steadyHeaders(grid);
 		scene.expect(grid);
 		const svg = gridSvg(scene.title, grid);
 		const file = join(outDir, `${scene.name}.svg`);
