@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { createExtension, type Deps, MESSAGE_TYPE, STATUS_KEY } from "../src/extension";
+import { createExtension, type Deps, MESSAGE_TYPE, STATUS_KEY, WIDGET_PLACED_CHANNEL } from "../src/extension";
 import { DEFAULT_SETTINGS, type Settings, saveSettings } from "../src/settings";
 import { type Call, cleanup, fakeRun, fixtureRaw, ok, type Reply, tempDir, tempProject, writeGraph } from "./helpers";
 
@@ -57,6 +57,10 @@ async function rig(options: Options = {}) {
 		notes: [] as { text: string; level: string }[],
 		messages: [] as any[],
 		label: "",
+		renderers: new Map<string, (message: any) => unknown>(),
+		events: [] as { channel: string; data: any }[],
+		widgets: [] as { key: string; content: unknown; options?: unknown }[],
+		panels: 0,
 	};
 	createExtension(deps)({
 		on: (name: string, handler: Handler) => void handlers.set(name, handler),
@@ -70,6 +74,9 @@ async function rig(options: Options = {}) {
 			state.active = names;
 		},
 		sendMessage: (message: unknown) => void state.messages.push(message),
+		registerMessageRenderer: (type: string, renderer: (message: any) => unknown) =>
+			void state.renderers.set(type, renderer),
+		events: { emit: (channel: string, data: any) => void state.events.push({ channel, data }) },
 		zod,
 	} as never);
 	const ctx = (kind: "main" | "sub" = "main", session = "sess", cwd = root) => ({
@@ -82,6 +89,22 @@ async function rig(options: Options = {}) {
 			setStatus: (key: string, text: string | undefined) => void state.status.set(key, text),
 		},
 	});
+	/** The interactive TUI: it has the box under the prompt and overlays (which close at once here). */
+	const tuiCtx = (session = "sess") => {
+		const base = ctx("main", session);
+		return {
+			...base,
+			mode: "tui",
+			ui: {
+				...base.ui,
+				setWidget: (key: string, content: unknown, options?: unknown) =>
+					void state.widgets.push({ key, content, options }),
+				custom: async () => {
+					state.panels++;
+				},
+			},
+		};
+	};
 	const emit = async (name: string, event: any = {}, context: any = ctx()) => handlers.get(name)?.(event, context);
 	const graphifyCalls = () => fake.calls.filter(call => call.program === "graphify").map(call => call.args.join(" "));
 	const result = (toolName: string, input: any, text: string, details: any = {}, isError = false, context?: any) =>
@@ -90,6 +113,7 @@ async function rig(options: Options = {}) {
 		result("grep", { pattern }, "No matches found", { matchCount: 0 }, false, context);
 	return {
 		root,
+		tuiCtx,
 		handlers,
 		commands,
 		tools,
@@ -103,6 +127,11 @@ async function rig(options: Options = {}) {
 		clock,
 	};
 }
+
+/** The status line while the fixture graph is current, being rebuilt, and behind one edited file. */
+const CURRENT = "graphify: assist · 19 nodes · 5 communities";
+const UPDATING = "graphify: assist · 19 nodes · updating…";
+const STALE = "graphify: assist · 19 nodes · stale, 1 edited file";
 
 async function until(done: () => boolean) {
 	for (let i = 0; i < 200 && !done(); i++) await Bun.sleep(5);
@@ -150,7 +179,7 @@ test("with a graph the tool is offered and the status line shows the graph", asy
 	r.state.active = ["read", "grep"];
 	await r.emit("session_start");
 	expect(r.state.active).toEqual(["read", "grep", "code_graph"]);
-	await until(() => r.state.status.get(STATUS_KEY) === "graph 19");
+	await until(() => r.state.status.get(STATUS_KEY) === CURRENT);
 	expect(r.graphifyCalls()).toEqual([]);
 });
 
@@ -163,13 +192,13 @@ test("a session that starts on a stale graph rebuilds it in the background", asy
 		args: ["update", "."],
 		cwd: r.root,
 	});
-	await until(() => r.state.status.get(STATUS_KEY) === "graph 19");
+	await until(() => r.state.status.get(STATUS_KEY) === CURRENT);
 });
 
 test("auto off never rebuilds; a current graph is left alone", async () => {
 	const off = await rig({ graph: true, builtAt: "a".repeat(40), head: "b".repeat(40), settings: { auto: "off" } });
 	await off.emit("session_start");
-	await until(() => off.state.status.get(STATUS_KEY) === "graph 19");
+	await until(() => off.state.status.get(STATUS_KEY) === CURRENT);
 	await Bun.sleep(20);
 	expect(off.calls).toHaveLength(0);
 
@@ -328,11 +357,11 @@ test("an update that changed nothing in the graph still settles it: the next ses
 	});
 	await r.emit("session_start");
 	await until(() => r.graphifyCalls().length === 1);
-	await until(() => r.state.status.get(STATUS_KEY) === "graph 19");
+	await until(() => r.state.status.get(STATUS_KEY) === CURRENT);
 	await r.emit("session_start");
 	await Bun.sleep(30);
 	expect(r.graphifyCalls()).toEqual(["update ."]);
-	expect(r.state.status.get(STATUS_KEY)).toBe("graph 19");
+	expect(r.state.status.get(STATUS_KEY)).toBe(CURRENT);
 });
 
 test("an update that ends after the session moved to another project leaves that project's status line alone", async () => {
@@ -349,10 +378,10 @@ test("an update that ends after the session moved to another project leaves that
 		},
 	});
 	await r.emit("session_start");
-	await until(() => r.state.status.get(STATUS_KEY) === "graph 19");
+	await until(() => r.state.status.get(STATUS_KEY) === CURRENT);
 	await r.result("edit", { path: "src/launch.ts" }, "edited");
 	await r.emit("agent_end");
-	await until(() => r.state.status.get(STATUS_KEY) === "graph 19 (updating)");
+	await until(() => r.state.status.get(STATUS_KEY) === UPDATING);
 
 	const elsewhere = await tempProject();
 	await r.emit("session_switch", {}, r.ctx("main", "sess", elsewhere));
@@ -365,14 +394,14 @@ test("an update that ends after the session moved to another project leaves that
 test("a turn that edited code rebuilds the graph when it ends, and the tool flags the lag until then", async () => {
 	const r = await rig({ graph: true });
 	await r.emit("session_start");
-	await until(() => r.state.status.get(STATUS_KEY) === "graph 19");
+	await until(() => r.state.status.get(STATUS_KEY) === CURRENT);
 	await r.emit("agent_end");
 	expect(r.graphifyCalls()).toEqual([]);
 
 	await r.result("edit", { path: "src/launch.ts" }, "edited", { path: path.join(r.root, "src", "launch.ts") });
 	await r.result("write", { path: "src/broken.ts" }, "failed", {}, true);
 	await r.result("read", { path: "src/app.ts" }, "1: code");
-	expect(r.state.status.get(STATUS_KEY)).toBe("graph 19");
+	expect(r.state.status.get(STATUS_KEY)).toBe(CURRENT);
 	const lagging = await r.tools
 		.get("code_graph")
 		.execute("id", { op: "def", target: "openPane" }, undefined, undefined, r.ctx());
@@ -382,7 +411,7 @@ test("a turn that edited code rebuilds the graph when it ends, and the tool flag
 
 	await r.emit("agent_end");
 	await until(() => r.graphifyCalls().includes("update ."));
-	await until(() => r.state.status.get(STATUS_KEY) === "graph 19");
+	await until(() => r.state.status.get(STATUS_KEY) === CURRENT);
 	const fresh = await r.tools
 		.get("code_graph")
 		.execute("id", { op: "def", target: "openPane" }, undefined, undefined, r.ctx());
@@ -411,10 +440,10 @@ test("the status line says when the graph lags and belongs to the main session",
 	await Bun.sleep(20);
 	expect(r.state.status.size).toBe(0);
 	await r.emit("session_start");
-	await until(() => r.state.status.get(STATUS_KEY) === "graph 19");
+	await until(() => r.state.status.get(STATUS_KEY) === CURRENT);
 	await r.result("edit", { path: "src/launch.ts" }, "edited");
 	await r.emit("session_clear");
-	expect(r.state.status.get(STATUS_KEY)).toBe("graph 19 (stale)");
+	expect(r.state.status.get(STATUS_KEY)).toBe(STALE);
 });
 
 test("switching session re-reads the project and forgets the old session's misses", async () => {
@@ -457,7 +486,7 @@ test("/graphify init in a project without a graph builds one and brings the tool
 	await r.commands.get("graphify").handler("init", r.ctx());
 	expect(r.graphifyCalls()).toEqual(["--version", "update ."]);
 	expect(r.state.active).toContain("code_graph");
-	expect(r.state.status.get(STATUS_KEY)).toBe("graph 19");
+	expect(r.state.status.get(STATUS_KEY)).toBe(CURRENT);
 	expect(r.state.messages.at(-1).content).toContain("The code_graph tool is on.");
 	expect(((await r.grepMiss("open_pane")) as any).content[1].text).toContain("openPane()");
 });
@@ -520,4 +549,51 @@ test("sessions created from one extension share the graph and each other's edits
 	);
 	await main.get("agent_end")?.({}, context("main", "main"));
 	await until(() => fake.calls.some(call => call.args[0] === "update"));
+});
+
+test("in the TUI the graph is a box under the prompt and the status row stays free; widget off brings the line back", async () => {
+	const r = await rig({ graph: true });
+	const tui = r.tuiCtx();
+	await r.emit("session_start", {}, tui);
+	await until(() => r.state.widgets.length > 0);
+	expect(r.state.widgets[0]).toMatchObject({ key: STATUS_KEY, options: { placement: "belowEditor" } });
+	expect(typeof r.state.widgets[0]!.content).toBe("function");
+	expect(r.state.status.get(STATUS_KEY)).toBeUndefined();
+	// The other mort-sh extensions hear that a box was added, so the last one can stay last.
+	expect(r.state.events).toContainEqual({
+		channel: WIDGET_PLACED_CHANNEL,
+		data: { key: STATUS_KEY, placement: "belowEditor" },
+	});
+	// Later changes repaint the box in place: it is set once.
+	await r.result("edit", { path: "src/launch.ts" }, "edited", {}, false, tui);
+	await r.emit("agent_end", {}, tui);
+	await Bun.sleep(30);
+	expect(r.state.widgets).toHaveLength(1);
+
+	await r.commands.get("graphify").handler("config widget off", tui);
+	expect(r.state.widgets.at(-1)).toMatchObject({ key: STATUS_KEY, content: undefined });
+	expect(r.state.status.get(STATUS_KEY)).toStartWith("graphify: assist · 19 nodes");
+});
+
+test("/graphify opens the panel in the TUI; /graphify status posts a card the model does not see", async () => {
+	const r = await rig({ graph: true });
+	const tui = r.tuiCtx();
+	await r.emit("session_start", {}, tui);
+	await r.commands.get("graphify").handler("", tui);
+	expect(r.state.panels).toBe(1);
+	await r.commands.get("graphify").handler("config", tui);
+	expect(r.state.panels).toBe(2);
+	expect(r.state.messages).toHaveLength(0);
+
+	await r.commands.get("graphify").handler("status", tui);
+	const message = r.state.messages.at(-1);
+	expect(message).toMatchObject({ customType: MESSAGE_TYPE, excludeFromContext: true, details: { kind: "status" } });
+	expect(message.details.data.view.size.nodes).toBe(19);
+	expect(message.content).toContain("19 nodes, 33 edges, 5 communities");
+	expect(r.state.renderers.get(MESSAGE_TYPE)?.(message)).toBeDefined();
+
+	// Outside the TUI `/graphify` still reports as text.
+	await r.commands.get("graphify").handler("", r.ctx());
+	expect(r.state.panels).toBe(2);
+	expect(r.state.messages.at(-1).content).toContain("mode assist (threshold 3)");
 });

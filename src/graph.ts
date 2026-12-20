@@ -37,6 +37,14 @@ export interface GraphStats {
 	graphifyVersion: string | null;
 }
 
+/** One community of the graph as the panel lists it: graphify's name for it and how many nodes it holds. */
+export interface Community {
+	name: string;
+	nodes: number;
+	/** Code files with a node in it. */
+	files: number;
+}
+
 /** Edges that say "this is part of that", not "this uses that". */
 const STRUCTURAL = new Set(["contains", "method", "defines", "rationale_for", "cites", "case_of"]);
 const TEST_FILE = /(^|\/)(tests?|__tests__|spec)\/|\.(test|spec)\.[a-z]+$/;
@@ -69,6 +77,7 @@ export class GraphIndex {
 	private readonly byLowerName = new Map<string, number[]>();
 	private readonly byKey = new Map<string, number[]>();
 	private readonly fileSet = new Set<string>();
+	private readonly groups = new Map<string, { name: string; nodes: number; files: Set<string> }>();
 	/** Built on the first query the subword index cannot answer: most sessions never need it. */
 	private byTrigram: Map<string, number[]> | null = null;
 
@@ -85,6 +94,17 @@ export class GraphIndex {
 		for (const node of nodes) {
 			if (!isRecord(node) || typeof node.id !== "string" || typeof node.label !== "string") continue;
 			communities.add(node.community);
+			const group = String(node.community ?? "");
+			if (node.community !== undefined && node.community !== null) {
+				const known = this.groups.get(group);
+				const named = typeof node.community_name === "string" && node.community_name ? node.community_name : null;
+				if (known) {
+					known.nodes++;
+					if (!known.name && named) known.name = named;
+				} else this.groups.set(group, { name: named ?? "", nodes: 1, files: new Set() });
+				if (typeof node.source_file === "string" && node.file_type === "code")
+					this.groups.get(group)!.files.add(node.source_file);
+			}
 			if (typeof node.source_file !== "string" || node.external === true) continue;
 			const file = node.source_file.replaceAll("\\", "/");
 			const line = Number.parseInt(String(node.source_location ?? "").replace(/^L/, ""), 10);
@@ -117,6 +137,23 @@ export class GraphIndex {
 			builtAtCommit: typeof graph.built_at_commit === "string" ? graph.built_at_commit : null,
 			graphifyVersion: typeof meta.graphify_version === "string" ? meta.graphify_version : null,
 		};
+	}
+
+	/** The largest communities first: graphify's name for each (`community N` when it has none), nodes and files. */
+	communities(limit = 8): Community[] {
+		return [...this.groups]
+			.map(([id, group]) => ({ name: group.name || `community ${id}`, nodes: group.nodes, files: group.files.size }))
+			.sort((a, b) => b.nodes - a.nodes || a.name.localeCompare(b.name))
+			.slice(0, limit);
+	}
+
+	/** The most used symbols, outside tests first: what the rest of the code leans on. */
+	hubs(limit = 8): GraphHit[] {
+		return this.entries
+			.filter(entry => entry.kind === "symbol" && entry.uses > 0)
+			.sort(rank)
+			.slice(0, limit)
+			.map(toHit);
 	}
 
 	/** Whether the graph has code from this file (path relative to the graph root). */

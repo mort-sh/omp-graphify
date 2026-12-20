@@ -88,7 +88,14 @@ test("words groups quoted text; completions follow the subcommand", () => {
 	]);
 	expect(completions("")?.map(item => item.value)).toContain("init");
 	expect(completions("up")).toEqual([{ label: "update", value: "update" }]);
-	expect(completions("config ")?.map(item => item.label)).toEqual(["mode", "threshold", "auto", "surface", "bin"]);
+	expect(completions("config ")?.map(item => item.label)).toEqual([
+		"mode",
+		"threshold",
+		"auto",
+		"surface",
+		"bin",
+		"widget",
+	]);
 	expect(completions("config mode s")).toEqual([{ label: "strict", value: "config mode strict" }]);
 	expect(completions("config threshold ")).toBeNull();
 	expect(completions("hooks u")).toEqual([{ label: "uninstall", value: "hooks uninstall" }]);
@@ -225,7 +232,7 @@ test("update rebuilds an existing graph and refuses without one", async () => {
 test("config lists, shows, sets and persists settings", async () => {
 	const r = await rig();
 	await r.command("config");
-	expect(r.said[0]?.text.split("\n")).toHaveLength(5);
+	expect(r.said[0]?.text.split("\n")).toHaveLength(6);
 	expect(r.said[0]?.text).toContain('mode = "assist"');
 
 	await r.command("config mode");

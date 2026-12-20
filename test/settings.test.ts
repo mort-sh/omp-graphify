@@ -11,7 +11,14 @@ test("a missing or malformed file gives the defaults", async () => {
 	expect(loadSettings(path.join(dir, "none.json"))).toEqual(DEFAULT_SETTINGS);
 	fs.writeFileSync(path.join(dir, "bad.json"), "{ not json");
 	expect(loadSettings(path.join(dir, "bad.json"))).toEqual(DEFAULT_SETTINGS);
-	expect(DEFAULT_SETTINGS).toEqual({ mode: "assist", threshold: 3, auto: "turn", surface: "top", bin: "graphify" });
+	expect(DEFAULT_SETTINGS).toEqual({
+		mode: "assist",
+		threshold: 3,
+		auto: "turn",
+		surface: "top",
+		bin: "graphify",
+		widget: true,
+	});
 });
 
 test("normalize keeps each valid field and defaults the rest", () => {
@@ -23,6 +30,7 @@ test("normalize keeps each valid field and defaults the rest", () => {
 		auto: "turn",
 		surface: "shell",
 		bin: "/opt/graphify",
+		widget: true,
 	});
 	expect(normalize({ threshold: 2.5, bin: "" })).toEqual(DEFAULT_SETTINGS);
 	expect(normalize({ threshold: 0 }).threshold).toBe(1);
@@ -52,6 +60,7 @@ test("setSetting changes a key only for a valid value", () => {
 		auto: "session",
 		surface: "shell",
 		bin: "/opt/bin/graphify",
+		widget: true,
 	});
 
 	expect(setSetting(settings, "mode", "loud")).toEqual({

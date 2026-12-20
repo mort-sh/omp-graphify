@@ -7,7 +7,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { cleanOutput, INSTALL_HINT, type Run } from "./cli";
 import { findProjectRoot, type GraphCache } from "./graph";
-import { TOOL_NAME } from "./guard";
+import { MODES, TOOL_NAME } from "./guard";
+import type { Notice, OverviewAction, PanelActions, PanelData } from "./panel";
 import {
 	DEFAULT_SETTINGS,
 	ENUM_VALUES,
@@ -17,9 +18,11 @@ import {
 	type Settings,
 	saveSettings,
 	setSetting,
+	TOGGLE_VALUES,
 } from "./settings";
 import type { PanelSetting, SettingsModel } from "./settings-panel";
 import { answer, OPS, type Op, type ToolDeps } from "./tool";
+import type { Freshness, GraphView, StatusData } from "./ui";
 import { staleness, type Updater } from "./updater";
 
 export const SUBCOMMANDS = [
@@ -39,12 +42,13 @@ export const SUBCOMMANDS = [
 ] as const;
 
 export const HELP = [
-	"/graphify                      graph, freshness and settings at a glance",
+	"/graphify                      the panel: graph, settings, the graph's hubs and this help (text outside the TUI)",
+	"/graphify status               graph, freshness and settings at a glance, as a card in the transcript",
 	"/graphify init [--hooks]       build the code graph for this project (no model needed); --hooks also installs git hooks",
 	"/graphify update [--force]     rebuild the graph now",
 	"/graphify hooks [install|uninstall|status]   graphify's git hooks: rebuild after commit, checkout, merge and rewrite",
 	"/graphify rule [on|off|status] a project rule that stops shell text searches once and points at the graph",
-	"/graphify config [key] [value] settings: the settings panel, or show or set mode, threshold, auto, surface, bin",
+	"/graphify config [key] [value] settings: the panel's Settings tab, or show or set mode, threshold, auto, surface, bin, widget",
 	"/graphify query <question>     ask the graph; also: explain <name>, def <name>, callers <name>, path <a> <b>",
 	"/graphify run <args>           run the graphify CLI at the graph root (export, cluster-only, benchmark, ...)",
 ].join("\n");
@@ -63,7 +67,17 @@ tool: op "def", "callers" or "callees" with a name, or op "query" with a plain d
 \`file:line\` in a few lines. Use the \`grep\` tool, not a shell search, when you need every textual occurrence.
 `;
 
-export type Say = (text: string, options?: { level?: "info" | "warning" | "error"; context?: boolean }) => void;
+export interface SayOptions {
+	level?: "info" | "warning" | "error";
+	/** Keep the text in the conversation for the model's next turn. */
+	context?: boolean;
+	/** The card's head after `graphify ·` (the subcommand when unset). */
+	title?: string;
+	/** The status facts, for the status card. */
+	status?: StatusData;
+}
+
+export type Say = (text: string, options?: SayOptions) => void;
 
 export interface App {
 	settings: Settings;
@@ -76,8 +90,29 @@ export interface App {
 	rootOf(cwd: string, fresh?: boolean): Promise<string | null>;
 	/** Show or hide `code_graph` for the session, by whether there is a graph to query. */
 	syncTool(cwd: string): Promise<void>;
-	/** Redraw the status line. */
+	/** Redraw the status line and the widget. */
 	refresh(cwd: string): void;
+}
+
+/** How the graph at `root` stands, from what is in memory; null when none is loaded. */
+export function graphViewOf(root: string, app: Pick<App, "cache" | "updater" | "settings">): GraphView | null {
+	const graph = app.cache.peek(root);
+	if (!graph) return null;
+	const { nodes, edges, communities, files, builtAtCommit } = graph.index.stats;
+	const { updater, settings } = app;
+	const error = updater.lastError(root);
+	const stale = updater.staleReason(root);
+	const freshness: Freshness = updater.running(root) ? "updating" : error ? "failed" : stale ? "stale" : "fresh";
+	const reason = freshness === "failed" ? error : freshness === "stale" ? stale : null;
+	return {
+		size: { nodes, edges, communities, files, builtAt: builtAtCommit },
+		freshness,
+		...(reason ? { reason } : {}),
+		dirty: updater.dirty(root),
+		mode: settings.mode,
+		threshold: settings.threshold,
+		auto: settings.auto,
+	};
 }
 
 /** Split a command line into words; double and single quotes group. */
@@ -94,7 +129,8 @@ export function completions(prefix: string): { label: string; value: string }[] 
 	if (first === "config") {
 		const [key = "", ...valueParts] = rest;
 		if (valueParts.length === 0) return list(SETTING_KEYS, key, "config ");
-		const values: readonly string[] = (ENUM_VALUES as Record<string, readonly string[]>)[key] ?? [];
+		const values: readonly string[] =
+			key === "widget" ? TOGGLE_VALUES : ((ENUM_VALUES as Record<string, readonly string[]>)[key] ?? []);
 		return list(values, valueParts.join(" "), `config ${key} `);
 	}
 	if (first === "hooks") return list(["install", "uninstall", "status"], typed, "hooks ");
@@ -151,38 +187,67 @@ async function graphify(args: string[], cwd: string, app: App, timeoutMs = 60_00
 	return app.run(app.settings.bin, args, { cwd, timeoutMs });
 }
 
-async function status(cwd: string, app: App, say: Say) {
-	const lines: string[] = [];
+/** Everything `/graphify` reports about the project. Runs graphify (`--version`, `hook status`) and git. */
+export async function statusData(cwd: string, app: App): Promise<StatusData> {
 	const version = await graphify(["--version"], cwd, app, 15_000);
-	lines.push(version.missing ? INSTALL_HINT : cleanOutput(version.stdout) || "graphify: version unknown");
 	const root = await app.rootOf(cwd, true);
 	const graph = root ? await app.cache.get(root) : null;
-	if (!root || !graph) {
+	const data: StatusData = {
+		...(version.missing ? {} : { version: cleanOutput(version.stdout) || "graphify (version unknown)" }),
+		rule: await ruleInstalled(root ?? (await findProjectRoot(cwd))),
+		surface: app.settings.surface,
+		settingsFile: tilde(app.settingsFile),
+	};
+	if (!root || !graph) return data;
+	const view = graphViewOf(root, app);
+	if (view) {
+		// The status line only knows about edits made through omp; git can say the graph is behind for other reasons.
+		const stale = view.freshness === "fresh" ? await staleness(graph, app.run, app.updater.checked(root)) : null;
+		data.view = stale ? { ...view, freshness: "stale", reason: stale } : view;
+	}
+	data.output = tilde(path.join(root, "graphify-out"));
+	if (!version.missing) {
+		const hook = await graphify(["hook", "status"], root, app, 15_000);
+		data.hooks = /\binstalled\b/i.test(hook.stdout) && !/not installed/i.test(hook.stdout);
+	}
+	return data;
+}
+
+/** The status as plain text: what RPC, print mode and the model read. */
+export function statusText(data: StatusData, settings: Pick<Settings, "mode" | "threshold" | "auto">): string {
+	const lines: string[] = [data.version ?? INSTALL_HINT];
+	const view = data.view;
+	if (!view) {
 		lines.push("No code graph in this project. Build one with /graphify init.");
 	} else {
-		const { nodes, edges, communities, files, builtAtCommit } = graph.index.stats;
+		const { nodes, edges, communities, files, builtAt } = view.size;
 		lines.push(
-			`graph: ${tilde(path.join(root, "graphify-out"))} (${count(nodes)} nodes, ${count(edges)} edges, ${count(communities)} communities, ${count(files)} code files)`,
+			`graph: ${data.output} (${count(nodes)} nodes, ${count(edges)} edges, ${count(communities)} communities, ${count(files)} code files)`,
 		);
-		const stale = app.updater.staleReason(root) ?? (await staleness(graph, app.run, app.updater.checked(root)));
-		const built = builtAtCommit ? `built at ${builtAtCommit.slice(0, 7)}` : "built outside git";
-		const state = app.updater.running(root) ? "updating now" : stale ? `stale: ${stale}` : "up to date";
-		lines.push(
-			`${built}, ${state}${app.updater.lastError(root) ? `; last update failed: ${app.updater.lastError(root)}` : ""}`,
-		);
-		if (!version.missing) {
-			const hook = await graphify(["hook", "status"], root, app, 15_000);
-			const installed = /\binstalled\b/i.test(hook.stdout) && !/not installed/i.test(hook.stdout);
+		const built = builtAt ? `built at ${builtAt.slice(0, 7)}` : "built outside git";
+		const state =
+			view.freshness === "updating"
+				? "updating now"
+				: view.freshness === "stale"
+					? `stale: ${view.reason}`
+					: view.freshness === "failed"
+						? `last update failed: ${view.reason}`
+						: "up to date";
+		lines.push(`${built}, ${state}`);
+		if (data.hooks !== undefined)
 			lines.push(
-				`git hooks: ${installed ? "installed" : "not installed (/graphify hooks install)"}; search rule: ${(await ruleInstalled(root)) ? "on" : "off"}`,
+				`git hooks: ${data.hooks ? "installed" : "not installed (/graphify hooks install)"}; search rule: ${data.rule ? "on" : "off"}`,
 			);
-		}
 	}
-	const s = app.settings;
 	lines.push(
-		`mode ${s.mode} (threshold ${s.threshold}), auto ${s.auto}, ${TOOL_NAME} as a ${s.surface === "top" ? "top-level tool" : "bash command"}`,
+		`mode ${settings.mode} (threshold ${settings.threshold}), auto ${settings.auto}, ${TOOL_NAME} as a ${data.surface === "top" ? "top-level tool" : "bash command"}`,
 	);
-	say(lines.join("\n"));
+	return lines.join("\n");
+}
+
+async function status(cwd: string, app: App, say: Say) {
+	const data = await statusData(cwd, app);
+	say(statusText(data, app.settings), { title: "status", status: data });
 }
 
 async function init(cwd: string, app: App, say: Say, withHooks: boolean) {
@@ -264,11 +329,13 @@ const SETTING_KINDS: Record<SettingKey, PanelSetting["kind"]> = {
 	auto: "choice",
 	surface: "choice",
 	bin: "text",
+	widget: "toggle",
 };
 
 /** What a saved change says; `surface` applies only when omp restarts. */
+const shown = (value: unknown): string => (typeof value === "boolean" ? (value ? "on" : "off") : String(value));
 const savedText = (app: App, key: SettingKey) =>
-	`${key} set to ${String(app.settings[key])}${key === "surface" ? " (applies when omp restarts)" : ""}`;
+	`${key} set to ${shown(app.settings[key])}${key === "surface" ? " (applies when omp restarts)" : ""}`;
 
 /** The settings for the settings panel (`/graphify config`): every change is saved and redraws the status line. */
 export function settingsModel(app: App, cwd: string): SettingsModel {
@@ -301,6 +368,85 @@ export function settingsModel(app: App, cwd: string): SettingsModel {
 			(app.settings as unknown as Record<SettingKey, unknown>)[name] = DEFAULT_SETTINGS[name];
 			return save(name);
 		},
+	};
+}
+
+// ---------------------------------------------------------------------------
+// The panel
+// ---------------------------------------------------------------------------
+
+/** Everything the `/graphify` panel shows. */
+export async function panelData(cwd: string, app: App): Promise<PanelData> {
+	const status = await statusData(cwd, app);
+	const root = await app.rootOf(cwd);
+	const index = root ? (app.cache.peek(root)?.index ?? null) : null;
+	return {
+		status,
+		settings: settingsModel(app, cwd).settings(),
+		communities: index?.communities() ?? [],
+		hubs: index?.hubs() ?? [],
+	};
+}
+
+/** A command's report as the panel's notice: its first line, in its level's tone. */
+function capture(): { say: Say; notice(): Notice } {
+	let last: Notice = { text: "", tone: "success" };
+	return {
+		say: (text, options = {}) => {
+			const level = options.level ?? "info";
+			last = {
+				text: text.split("\n")[0]!.replace(/^graphify:\s*/, ""),
+				tone: level === "error" ? "error" : level === "warning" ? "warning" : "success",
+			};
+		},
+		notice: () => last,
+	};
+}
+
+/**
+ * What the panel does, through the same subcommands as the prompt. `lookup` hands a question about a symbol to
+ * `ask`, which the panel calls as it closes.
+ */
+export function panelActions(
+	cwd: string,
+	app: App,
+	ask: (op: "explain" | "callers", label: string) => void,
+): PanelActions {
+	const model = settingsModel(app, cwd);
+	return {
+		settingsFile: tilde(app.settingsFile),
+		load: () => panelData(cwd, app),
+		async run(action: OverviewAction): Promise<Notice> {
+			const out = capture();
+			switch (action) {
+				case "update":
+					await update(cwd, app, out.say, false);
+					break;
+				case "init":
+					await init(cwd, app, out.say, false);
+					break;
+				case "hooks-install":
+					await hooks("install", cwd, app, out.say);
+					break;
+				case "hooks-uninstall":
+					await hooks("uninstall", cwd, app, out.say);
+					break;
+				case "rule-on":
+					await rule("on", cwd, app, out.say);
+					break;
+				case "rule-off":
+					await rule("off", cwd, app, out.say);
+					break;
+				case "mode": {
+					const next = MODES[(MODES.indexOf(app.settings.mode) + 1) % MODES.length]!;
+					return { text: model.set("mode", next) as string, tone: "success" };
+				}
+			}
+			return out.notice();
+		},
+		lookup: ask,
+		set: (key, value) => model.set(key, value) as string | undefined,
+		reset: key => model.reset(key) as string | undefined,
 	};
 }
 

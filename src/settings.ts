@@ -24,6 +24,8 @@ export interface Settings {
 	surface: Surface;
 	/** The graphify executable: a name on PATH or a path. */
 	bin: string;
+	/** The box under the prompt that shows the graph and how it stands; off leaves the status line. */
+	widget: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	auto: "turn",
 	surface: "top",
 	bin: "graphify",
+	widget: true,
 };
 
 export type SettingKey = keyof Settings;
@@ -45,7 +48,11 @@ export const SETTING_HELP: Record<SettingKey, string> = {
 	auto: "off | session | turn: when the graph is rebuilt in the background",
 	surface: "top | shell: code_graph as a top-level tool or as a bash command (applies on restart)",
 	bin: "the graphify executable (name on PATH or a path)",
+	widget: "on | off: the box under the prompt with the graph and how it stands (off: a status line instead)",
 };
+
+/** How a toggle reads in the prompt: `on` or `off`. */
+export const TOGGLE_VALUES = ["on", "off"] as const;
 
 export const THRESHOLD_MIN = 1;
 export const THRESHOLD_MAX = 20;
@@ -70,6 +77,7 @@ export function normalize(raw: unknown): Settings {
 		settings.threshold = Math.min(THRESHOLD_MAX, Math.max(THRESHOLD_MIN, input.threshold));
 	}
 	if (typeof input.bin === "string" && input.bin.trim()) settings.bin = input.bin.trim();
+	if (typeof input.widget === "boolean") settings.widget = input.widget;
 	return settings;
 }
 
@@ -102,6 +110,13 @@ export function setSetting(
 			return { ok: false, error: `threshold must be a whole number from ${THRESHOLD_MIN} to ${THRESHOLD_MAX}` };
 		}
 		settings.threshold = number;
+		return { ok: true };
+	}
+	if (key === "widget") {
+		const on = ["on", "true", "yes"].includes(text.toLowerCase());
+		if (!on && !["off", "false", "no"].includes(text.toLowerCase()))
+			return { ok: false, error: "widget must be on or off" };
+		settings.widget = on;
 		return { ok: true };
 	}
 	if (key === "bin") {
