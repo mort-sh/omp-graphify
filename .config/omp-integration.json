@@ -15,7 +15,8 @@
 			"expect": "\\[graphify\\] Nothing matched, but the code graph has a close name:\\s+src/launch\\.ts:1 openPane\\(\\)"
 		},
 		{ "call": "code_graph", "arguments": { "op": "def", "target": "open_pane" }, "expect": "Closest names in the graph:\\s+src/launch\\.ts:1 openPane\\(\\)" },
-		{ "tui": "/graphify", "expect": "mode assist \\(threshold 3\\)" },
+		{ "tui": "/graphify", "expect": "Overview[\\s\\S]*assist · threshold 3 · auto turn" },
+		{ "tui": "/graphify status", "expect": "graphify · [\\s\\S]*size\\s+[\\d,]+ nodes? · [\\d,]+ edges?" },
 		{ "tui": "/graphify config mode strict", "expect": "graphify mode = \"strict\"" },
 		{ "call": "read", "arguments": { "path": "README.md" }, "expect": "# omp-integration" }
 	]

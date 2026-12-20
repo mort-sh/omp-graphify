@@ -12,7 +12,8 @@ the issue and pull request templates word for word, and keep their own settings 
 
 The settings panel, `src/settings-panel.ts` with its test `test/settings-panel.test.ts`, is shared the same way by
 every extension but omp-software-factory, whose `/factory` panel it is modelled on. Each extension opens it from its
-settings command and hands it a model of its own settings.
+settings command and hands it a model of its own settings. omp-graphify draws its own tabbed `/graphify` panel instead,
+modelled on `/factory` as well, and builds its Settings tab from the shared panel's views.
 
 ## Commits
 

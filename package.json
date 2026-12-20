@@ -9,7 +9,7 @@
     "check": "tsc --noEmit -p tsconfig.json",
     "lint": "biome check",
     "fix": "biome check --write",
-    "test": "bun test",
+    "test": "bun scripts/test.ts",
     "verify": "bun run check && bun run lint && bun run test",
     "screenshots": "bun scripts/screenshots.ts",
     "fixtures": "bun scripts/fixtures.ts"

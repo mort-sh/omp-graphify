@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="809" height="510" viewBox="0 0 809 510" role="img" aria-label="omp — /graphify, Graph tab">
+<rect width="809" height="510" rx="10" fill="#18181e"/>
+<path d="M0 10a10 10 0 0 1 10-10h789a10 10 0 0 1 10 10v24H0z" fill="#121212"/>
+<circle cx="20" cy="17" r="5.5" fill="#ff5f57"/><circle cx="38" cy="17" r="5.5" fill="#febc2e"/><circle cx="56" cy="17" r="5.5" fill="#28c840"/>
+<text x="404.5" y="21" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', 'JetBrains Mono', Menlo, Consolas, monospace" font-size="12" fill="#8f97a5">omp — /graphify, Graph tab</text>
+<g font-family="ui-monospace, SFMono-Regular, 'Cascadia Mono', 'JetBrains Mono', Menlo, Consolas, monospace" font-size="14">
+<rect x="236.4" y="72" width="58.8" height="20" fill="#003046"/>
+<text x="18" y="66" textLength="16.8" fill="#8d94a3">╭─</text>
+<text x="43.2" y="66" textLength="67.2" fill="#00b4ff" font-weight="700">Graphify</text>
+<text x="118.8" y="66" textLength="672" fill="#8d94a3">───────────────────────────────────────────────────────────────────────────────╮</text>
+<text x="18" y="86" textLength="8.4" fill="#8d94a3">│</text>
+<text x="43.2" y="86" textLength="67.2" fill="#9ca3b0">Overview</text>
+<text x="144" y="86" textLength="67.2" fill="#9ca3b0">Settings</text>
+<text x="244.8" y="86" textLength="42" fill="#d7dae0" font-weight="700">Graph</text>
+<text x="320.4" y="86" textLength="33.6" fill="#9ca3b0">Help</text>
+<text x="782.4" y="86" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="106" textLength="8.4" fill="#8d94a3">│</text>
+<text x="34.8" y="106" textLength="739.2" fill="#2a3038">────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="782.4" y="106" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="126" textLength="8.4" fill="#8d94a3">│</text>
+<text x="34.8" y="126" textLength="58.8" fill="#d7dae0" font-weight="700">largest</text>
+<text x="102" y="126" textLength="92.4" fill="#d7dae0" font-weight="700">communities</text>
+<text x="782.4" y="126" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="146" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="146" textLength="109.2" fill="#d7dae0">src/launch.ts</text>
+<text x="194.4" y="146" textLength="8.4" fill="#9ca3b0">5</text>
+<text x="211.2" y="146" textLength="42" fill="#9ca3b0">nodes</text>
+<text x="261.6" y="146" textLength="8.4" fill="#8d94a3">·</text>
+<text x="278.4" y="146" textLength="8.4" fill="#8d94a3">2</text>
+<text x="295.2" y="146" textLength="42" fill="#8d94a3">files</text>
+<text x="782.4" y="146" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="166" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="166" textLength="50.4" fill="#d7dae0">app.ts</text>
+<text x="194.4" y="166" textLength="8.4" fill="#9ca3b0">4</text>
+<text x="211.2" y="166" textLength="42" fill="#9ca3b0">nodes</text>
+<text x="261.6" y="166" textLength="8.4" fill="#8d94a3">·</text>
+<text x="278.4" y="166" textLength="8.4" fill="#8d94a3">3</text>
+<text x="295.2" y="166" textLength="42" fill="#8d94a3">files</text>
+<text x="782.4" y="166" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="186" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="186" textLength="67.2" fill="#d7dae0">PaneHost</text>
+<text x="194.4" y="186" textLength="8.4" fill="#9ca3b0">4</text>
+<text x="211.2" y="186" textLength="42" fill="#9ca3b0">nodes</text>
+<text x="261.6" y="186" textLength="8.4" fill="#8d94a3">·</text>
+<text x="278.4" y="186" textLength="8.4" fill="#8d94a3">1</text>
+<text x="295.2" y="186" textLength="33.6" fill="#8d94a3">file</text>
+<text x="782.4" y="186" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="206" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="206" textLength="58.8" fill="#d7dae0">Fixture</text>
+<text x="118.8" y="206" textLength="58.8" fill="#d7dae0">project</text>
+<text x="194.4" y="206" textLength="8.4" fill="#9ca3b0">3</text>
+<text x="211.2" y="206" textLength="42" fill="#9ca3b0">nodes</text>
+<text x="782.4" y="206" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="226" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="226" textLength="67.2" fill="#d7dae0">openPane</text>
+<text x="194.4" y="226" textLength="8.4" fill="#9ca3b0">3</text>
+<text x="211.2" y="226" textLength="42" fill="#9ca3b0">nodes</text>
+<text x="261.6" y="226" textLength="8.4" fill="#8d94a3">·</text>
+<text x="278.4" y="226" textLength="8.4" fill="#8d94a3">2</text>
+<text x="295.2" y="226" textLength="42" fill="#8d94a3">files</text>
+<text x="782.4" y="226" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="246" textLength="8.4" fill="#8d94a3">│</text>
+<text x="782.4" y="246" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="266" textLength="8.4" fill="#8d94a3">│</text>
+<text x="34.8" y="266" textLength="33.6" fill="#d7dae0" font-weight="700">most</text>
+<text x="76.8" y="266" textLength="33.6" fill="#d7dae0" font-weight="700">used</text>
+<text x="782.4" y="266" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="286" textLength="8.4" fill="#8d94a3">│</text>
+<text x="34.8" y="286" textLength="8.4" fill="#00b4ff" font-weight="700">❯</text>
+<text x="51.6" y="286" textLength="84" fill="#00b4ff" font-weight="700">openPane()</text>
+<text x="186" y="286" textLength="8.4" fill="#9ca3b0">4</text>
+<text x="202.8" y="286" textLength="33.6" fill="#9ca3b0">uses</text>
+<text x="244.8" y="286" textLength="8.4" fill="#8d94a3">·</text>
+<text x="261.6" y="286" textLength="134.4" fill="#8d94a3">src/launch.ts:20</text>
+<text x="782.4" y="286" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="306" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="306" textLength="67.2" fill="#00b4ff">wtArgv()</text>
+<text x="186" y="306" textLength="8.4" fill="#9ca3b0">3</text>
+<text x="202.8" y="306" textLength="33.6" fill="#9ca3b0">uses</text>
+<text x="244.8" y="306" textLength="8.4" fill="#8d94a3">·</text>
+<text x="261.6" y="306" textLength="134.4" fill="#8d94a3">src/launch.ts:16</text>
+<text x="782.4" y="306" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="326" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="326" textLength="67.2" fill="#00b4ff">Settings</text>
+<text x="186" y="326" textLength="8.4" fill="#9ca3b0">2</text>
+<text x="202.8" y="326" textLength="33.6" fill="#9ca3b0">uses</text>
+<text x="244.8" y="326" textLength="8.4" fill="#8d94a3">·</text>
+<text x="261.6" y="326" textLength="142.8" fill="#8d94a3">src/settings.ts:1</text>
+<text x="782.4" y="326" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="346" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="346" textLength="117.6" fill="#00b4ff">loadSettings()</text>
+<text x="186" y="346" textLength="8.4" fill="#9ca3b0">2</text>
+<text x="202.8" y="346" textLength="33.6" fill="#9ca3b0">uses</text>
+<text x="244.8" y="346" textLength="8.4" fill="#8d94a3">·</text>
+<text x="261.6" y="346" textLength="142.8" fill="#8d94a3">src/settings.ts:8</text>
+<text x="782.4" y="346" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="366" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="366" textLength="117.6" fill="#00b4ff">saveSettings()</text>
+<text x="186" y="366" textLength="8.4" fill="#9ca3b0">2</text>
+<text x="202.8" y="366" textLength="33.6" fill="#9ca3b0">uses</text>
+<text x="244.8" y="366" textLength="8.4" fill="#8d94a3">·</text>
+<text x="261.6" y="366" textLength="151.2" fill="#8d94a3">src/settings.ts:12</text>
+<text x="782.4" y="366" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="386" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="386" textLength="67.2" fill="#00b4ff">PaneHost</text>
+<text x="186" y="386" textLength="8.4" fill="#9ca3b0">1</text>
+<text x="202.8" y="386" textLength="25.2" fill="#9ca3b0">use</text>
+<text x="236.4" y="386" textLength="8.4" fill="#8d94a3">·</text>
+<text x="253.2" y="386" textLength="126" fill="#8d94a3">src/launch.ts:4</text>
+<text x="782.4" y="386" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="406" textLength="8.4" fill="#8d94a3">│</text>
+<text x="51.6" y="406" textLength="109.2" fill="#00b4ff">.resizePane()</text>
+<text x="186" y="406" textLength="8.4" fill="#9ca3b0">1</text>
+<text x="202.8" y="406" textLength="25.2" fill="#9ca3b0">use</text>
+<text x="236.4" y="406" textLength="8.4" fill="#8d94a3">·</text>
+<text x="253.2" y="406" textLength="126" fill="#8d94a3">src/launch.ts:8</text>
+<text x="782.4" y="406" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="426" textLength="8.4" fill="#8d94a3">│</text>
+<text x="782.4" y="426" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="446" textLength="8.4" fill="#8d94a3">│</text>
+<text x="34.8" y="446" textLength="739.2" fill="#2a3038">────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="782.4" y="446" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="466" textLength="8.4" fill="#8d94a3">│</text>
+<text x="34.8" y="466" textLength="8.4" fill="#8d94a3">⏎</text>
+<text x="43.2" y="466" textLength="67.2" fill="#9ca3b0"> explain</text>
+<text x="110.4" y="466" textLength="16.8" fill="#8d94a3"> ·</text>
+<text x="135.6" y="466" textLength="8.4" fill="#8d94a3">c</text>
+<text x="144" y="466" textLength="67.2" fill="#9ca3b0"> callers</text>
+<text x="211.2" y="466" textLength="16.8" fill="#8d94a3"> ·</text>
+<text x="236.4" y="466" textLength="16.8" fill="#8d94a3">↑↓</text>
+<text x="253.2" y="466" textLength="42" fill="#9ca3b0"> move</text>
+<text x="295.2" y="466" textLength="16.8" fill="#8d94a3"> ·</text>
+<text x="320.4" y="466" textLength="25.2" fill="#8d94a3">←/→</text>
+<text x="345.6" y="466" textLength="42" fill="#9ca3b0"> tabs</text>
+<text x="387.6" y="466" textLength="16.8" fill="#8d94a3"> ·</text>
+<text x="412.8" y="466" textLength="8.4" fill="#8d94a3">⎋</text>
+<text x="421.2" y="466" textLength="50.4" fill="#9ca3b0"> close</text>
+<text x="782.4" y="466" textLength="8.4" fill="#8d94a3">│</text>
+<text x="18" y="486" textLength="772.8" fill="#8d94a3">╰──────────────────────────────────────────────────────────────────────────────────────────╯</text>
+</g>
+<rect x="0.5" y="0.5" width="808" height="509" rx="10" fill="none" stroke="#3d424a"/>
+</svg>
