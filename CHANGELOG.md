@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-20
+
 - The graph has a box under the prompt, drawn like omp-software-factory's: its size in the top edge, whether it is up to date inside, the files it has not seen yet, and a warning border while it lags. `/graphify config widget off` puts a status line back instead, which now reads like `✓ graphify: assist · 2,115 nodes · 109 communities` in place of `graph 2.1K`.
 - `/graphify` opens a panel with Overview, Settings, Graph and Help tabs: update or build the graph, install git hooks, switch the search rule and the mode, change settings, and browse the largest communities and most used symbols (Enter explains one, `c` lists its callers). Outside the TUI it reports as text, as before.
 - `/graphify status` and every other report are cards titled `graphify · <subcommand>` in the transcript.
