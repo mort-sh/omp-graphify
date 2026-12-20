@@ -30,6 +30,7 @@ src/settings-panel.ts the settings panel shared by the mort-sh extensions (CONTR
 src/extension.ts    the omp glue: createExtension(deps) registers the tool, hooks and command
 scripts/bench.ts    index timings and wrong-name recall against a project with a graph (docs/findings.md)
 scripts/screenshots.ts regenerates the README pictures from omp's own screen; `--check` fails on stale pictures
+scripts/test.ts     `bun run test`: `bun test`, with `--isolate=modules` on Bun 1.5 and later
 scripts/term-svg.ts terminal cells to framed SVG (vendored from the make-readme skill, as in the sibling extensions)
 scripts/fixtures.ts records test/fixtures/graph.json and cli.json from the installed graphify; `--check` compares
 scripts/release.ts, scripts/omp-integration.ts   shared with the other mort-sh extensions (CONTRIBUTING.md)
@@ -48,7 +49,7 @@ docs/findings.md    measurements, the omp mechanisms tried, decisions, and what 
 | `bun install` | Install (use `bun add <pkg>`; never hand-edit dependencies in `package.json`) |
 | `bun run check` | `tsc --noEmit` |
 | `bun run lint` / `bun run fix` | `biome check` / `biome check --write` |
-| `bun run test` | `bun test` |
+| `bun run test` | `bun test` through `scripts/test.ts`, which isolates test files on Bun 1.5+ (omp's shim breaks a second import there) |
 | `bun run verify` | check + lint + test. **"Done" means you ran this and it passed.** |
 | `bun scripts/omp-integration.ts [--docker]` | Real omp sessions with the installed extension (needs graphify on `PATH`; `--docker` installs it) |
 | `bun scripts/bench.ts <project> [--cli]` | Re-measure the index on a project that has `graphify-out/graph.json` |
