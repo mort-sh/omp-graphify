@@ -22,13 +22,14 @@ HEAD="$(field .head.sha)"
 TITLE="$(field .title)"
 export HEAD TITLE
 
-# GitHub keeps the result of the merge at refs/pull/<n>/merge: exactly the files the squash commit will hold.
-git fetch -q origin "+refs/heads/$main:refs/remotes/origin/$main" "+refs/pull/$pr/head:refs/ci/pr-head" \
-  "+refs/pull/$pr/merge:refs/ci/pr" 2> /dev/null ||
-  refuse "GitHub has no merge for it; bring it up to date with $main if it conflicts, or try again in a minute"
+# Merged here, since GitHub's own copy (refs/pull/<n>/merge) stays on the old $main until the pull request changes. The
+# tree is what the squash commit will hold.
+git fetch -q origin "+refs/heads/$main:refs/remotes/origin/$main" "+refs/pull/$pr/head:refs/ci/pr-head" ||
+  refuse "could not fetch it"
+[ "$(git rev-parse refs/ci/pr-head)" = "$HEAD" ] || refuse "it changed meanwhile; run this again"
 base="$(git rev-parse "refs/remotes/origin/$main")"
-[ "$(git rev-parse refs/ci/pr^1 refs/ci/pr^2)" = "$(printf '%s\n%s' "$base" "$HEAD")" ] ||
-  refuse "GitHub's merge of it is out of date; try again in a minute"
+tree="$(git merge-tree --write-tree "$base" "$HEAD")" || refuse "it conflicts with $main; merge $main into it first"
+git update-ref refs/ci/pr "$(git commit-tree "$tree" -p "$base" -p "$HEAD" -m "Merge pull request #$pr")"
 
 echo "#$pr: $TITLE"
 BASE="$base" make --no-print-directory ci COMMIT="$(git rev-parse refs/ci/pr)" || refuse "the checks failed (above)"

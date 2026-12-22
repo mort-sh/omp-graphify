@@ -9,9 +9,10 @@ set -eu
 #   HEAD, TITLE   the pull request's own head and title, when it is one (scripts/ship.sh sets them)
 #   FORCE=1    run a job again although it passed on the same files in the last day
 
-# Git sets these for hooks and make for its children; both would leak into the copy's own git and make calls.
+# Git sets some of these for hooks and make the rest for its children. Left in, they would point the copy's git
+# elsewhere, or narrow what the jobs run and still record a pass.
 # shellcheck disable=SC2046 # one name per word
-unset $(git rev-parse --local-env-vars) MAKEFLAGS MFLAGS MAKELEVEL
+unset $(git rev-parse --local-env-vars) MAKEFLAGS MFLAGS MAKELEVEL DRY ARGS QUICK
 commit="$(git rev-parse --verify --quiet "$1^{commit}")" || { echo "ci: no commit '$1' here" >&2; exit 2; }
 shift
 main="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD || echo origin/main)"
