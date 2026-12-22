@@ -1,0 +1,4 @@
+#!/bin/sh
+# Nothing of its own: it runs the post-merge hook that was set up here before `make setup` pointed git at .githooks.
+previous="$(git config --get ci.previousHooksPath || true)"
+if [ -n "$previous" ] && [ -x "$previous/post-merge" ]; then exec "$previous/post-merge" "$@"; fi

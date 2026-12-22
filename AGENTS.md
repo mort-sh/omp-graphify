@@ -55,7 +55,8 @@ docs/findings.md    measurements, the omp mechanisms tried, decisions, and what 
 | `bun scripts/bench.ts <project> [--cli]` | Re-measure the index on a project that has `graphify-out/graph.json` |
 | `bun run screenshots` | Regenerate `docs/images/*.svg` from the real omp TUI (deterministic on Linux; commit the result) |
 | `bun run fixtures` | Re-record the fixture graph and graphify's answers (needs graphify on `PATH`) |
-| `bun scripts/release.ts check` | The release gate CI runs: verify, then the picture check |
+| `bun scripts/release.ts check` | The release gate: verify, then the picture check |
+| `make ci` | Every CI job on the last commit; `git push` runs most of them first (CONTRIBUTING.md, "Checks") |
 
 ## Conventions
 
@@ -89,6 +90,15 @@ docs/findings.md    measurements, the omp mechanisms tried, decisions, and what 
 - Commits, pull requests, the changelog and releases follow `CONTRIBUTING.md`: one-line Conventional Commits with no
   trailers, squash-merged pull requests with Conventional titles, a `## Unreleased` changelog line for every
   user-visible change. Never `--no-verify`.
+
+## GitHub Actions
+
+GitHub Actions minutes are limited, so GitHub runs the heavy checks only for a release. Yours run on this machine.
+
+- Run `make ci` before you push. The pre-push hook (`make setup` turns it on) runs the checks too; never skip it.
+- Merge with `make ship PR=<number>`, only when asked to. It checks the pull request here first.
+- Never add a workflow that starts on a push, a pull request or a schedule. Add new checks to `make ci`.
+- Start a hosted run only to cut a release.
 
 ## Release
 
