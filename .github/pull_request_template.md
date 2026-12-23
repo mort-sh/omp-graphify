@@ -12,7 +12,7 @@ CONTRIBUTING.md has the rest.
 
 <!-- The commands you ran and what you tried by hand. -->
 
-- [ ] `bun scripts/release.ts check` passes
+- [ ] `make ci` passes
 - [ ] README pictures regenerated if rendering or text they quote changed (CONTRIBUTING.md names the command)
 
 ## Changelog

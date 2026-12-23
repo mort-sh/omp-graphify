@@ -5,13 +5,14 @@
  * live in `.config/release.json`; CONTRIBUTING.md describes the flow.
  *
  *   bun scripts/release.ts check
- *       Runs the configured checks: the gate CI runs on every pull request and push, and `prepare` runs first.
+ *       Runs the configured checks: the gate every push runs on your machine, `prepare` runs first and CI runs again
+ *       before it publishes.
  *   bun scripts/release.ts prepare <x.y.z | major | minor | patch> [--dry-run]
  *       From origin/main: moves CHANGELOG.md's `## Unreleased` notes under `## <version> - <date>`, sets the version in
  *       every manifest, runs the checks, commits `chore(release): v<version>` on `release/v<version>`, pushes it and opens
  *       the release pull request. Merging it releases.
  *   bun scripts/release.ts publish [--dry-run]
- *       For the version in package.json at HEAD (CI runs it on every push to main): tags the commit that bumped the
+ *       For the version in package.json at HEAD (CI runs it when a release pull request reaches main): tags the commit that bumped the
  *       version to it `v<version>` (annotated) unless that tag exists, creates the GitHub release from the changelog
  *       notes unless it exists, and asks mort-mart to pin the release. Does nothing when both exist, or when the
  *       version was never bumped (a repository's first version is released by the next bump). Needs full history.
@@ -19,7 +20,7 @@
  *       Prints a version's changelog notes (default: the version in package.json).
  *
  * mort-mart (github.com/mort-sh/mort-mart) pins every extension's newest `v*` tag on its own: its sync-releases
- * workflow runs hourly, and `publish` starts it at once with `gh workflow run` (in CI only when the MORT_MARKET_TOKEN
+ * workflow runs daily, and `publish` starts it at once with `gh workflow run` (in CI only when the MORT_MARKET_TOKEN
  * secret is set; a token that may run workflows in mort-mart).
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -368,18 +369,18 @@ function publish(r: Repo, dryRun: boolean): void {
 	syncMarket(config.name, root);
 }
 
-/** Starts mort-mart's sync now; its hourly schedule picks the release up when this cannot. */
+/** Starts mort-mart's sync now; its daily schedule picks the release up when this cannot. */
 function syncMarket(name: string, root: string): void {
 	const token = process.env.MORT_MARKET_TOKEN;
 	if (process.env.CI && !token) {
-		log(`no MORT_MARKET_TOKEN: mort-mart's hourly sync will pin this release`);
+		log(`no MORT_MARKET_TOKEN: mort-mart's daily sync will pin this release`);
 		return;
 	}
 	const argv = ["gh", "workflow", "run", MARKET_WORKFLOW, "-R", MARKET_REPO, "-f", `entry=${name}`];
 	if (show(argv, root, token ? { GH_TOKEN: token } : undefined)) {
 		log(`started ${MARKET_REPO}'s ${MARKET_WORKFLOW} for ${name}`);
 	} else {
-		log(`could not start ${MARKET_WORKFLOW}; mort-mart's hourly sync will pin this release`);
+		log(`could not start ${MARKET_WORKFLOW}; mort-mart's daily sync will pin this release`);
 	}
 }
 
