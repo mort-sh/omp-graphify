@@ -1,6 +1,7 @@
 /**
- * `/graphify`: build and refresh the graph, wire graphify's git hooks, install the search rule, change settings, and
- * ask the graph directly. Each subcommand reports through `App.say`; nothing here talks to omp's UI itself.
+ * `/graphify`: build and refresh the graph, set a repository up for every agent, wire graphify's git hooks, install
+ * the search rule, change settings, and ask the graph directly. Each subcommand reports through `App.say`; nothing
+ * here talks to omp's UI itself.
  */
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -21,6 +22,15 @@ import {
 	TOGGLE_VALUES,
 } from "./settings";
 import type { PanelSetting, SettingsModel } from "./settings-panel";
+import {
+	configureOmp,
+	ignoreGraph,
+	installAgents,
+	installHooks,
+	type Step,
+	sharing,
+	writeGraphifyIgnore,
+} from "./setup";
 import { answer, OPS, type Op, type ToolDeps } from "./tool";
 import type { Freshness, GraphView, StatusData } from "./ui";
 import { staleness, type Updater } from "./updater";
@@ -28,6 +38,7 @@ import { staleness, type Updater } from "./updater";
 export const SUBCOMMANDS = [
 	"status",
 	"init",
+	"setup",
 	"update",
 	"config",
 	"hooks",
@@ -45,6 +56,7 @@ export const HELP = [
 	"/graphify                      the panel: graph, settings, the graph's hubs and this help (text outside the TUI)",
 	"/graphify status               graph, freshness and settings at a glance, as a card in the transcript",
 	"/graphify init [--hooks]       build the code graph for this project (no model needed); --hooks also installs git hooks",
+	"/graphify setup                init, plus what the repository needs to use it in omp, Claude Code and Codex: skills, rules, hooks, ignore files",
 	"/graphify update [--force]     rebuild the graph now",
 	"/graphify hooks [install|uninstall|status]   graphify's git hooks: rebuild after commit, checkout, merge and rewrite",
 	"/graphify rule [on|off|status] a project rule that stops shell text searches once and points at the graph",
@@ -165,6 +177,8 @@ export async function graphifyCommand(args: string, cwd: string, app: App, say: 
 			return status(cwd, app, say);
 		case "init":
 			return init(cwd, app, say, rest.includes("--hooks"));
+		case "setup":
+			return setup(cwd, app, say);
 		case "update":
 			return update(cwd, app, say, rest.includes("--force"));
 		case "config":
@@ -256,19 +270,10 @@ async function init(cwd: string, app: App, say: Say, withHooks: boolean) {
 	const root = (await app.rootOf(cwd, true)) ?? (await findProjectRoot(cwd));
 	// Before the build: a file written after it would make the new graph look out of date.
 	const hidden = await hideFromSearch(root, app);
-	say(`graphify: building the code graph in ${tilde(root)} (about a second per 50 files)...`);
-	const result = await app.updater.update(root);
-	if (!result.ok) return say(`graphify: the build failed: ${result.summary}`, { level: "error" });
-	await app.rootOf(cwd, true);
-	await app.cache.get(root);
-	await app.syncTool(cwd);
-	app.refresh(cwd);
-	const time = took(result.ms);
-	const lines = [`graphify: ${result.summary}${time ? ` in ${time}` : ""}. The ${TOOL_NAME} tool is on.`];
+	const built = await build(root, cwd, app, say);
+	if (!built.ok) return say(built.lines.join("\n"), { level: "error" });
+	const lines = built.lines;
 	if (hidden) lines.push(hidden);
-	// omp mounts a tool that joins a running session at the top level, whatever its load mode.
-	if (app.settings.surface === "shell")
-		lines.push(`${TOOL_NAME} is a top-level tool for the rest of this session and a bash command from the next.`);
 	if (withHooks) {
 		const hook = await graphify(["hook", "install"], root, app);
 		lines.push(
@@ -280,6 +285,53 @@ async function init(cwd: string, app: App, say: Say, withHooks: boolean) {
 		lines.push("Keep it current outside omp too with /graphify hooks install.");
 	}
 	say(lines.join("\n"));
+}
+
+/** Build the graph at `root` and bring it into the session: the cache, the tool and the status line. */
+async function build(root: string, cwd: string, app: App, say: Say): Promise<{ ok: boolean; lines: string[] }> {
+	say(`graphify: building the code graph in ${tilde(root)} (about a second per 50 files)...`);
+	const result = await app.updater.update(root);
+	if (!result.ok) return { ok: false, lines: [`graphify: the build failed: ${result.summary}`] };
+	await app.rootOf(cwd, true);
+	await app.cache.get(root);
+	await app.syncTool(cwd);
+	app.refresh(cwd);
+	const time = took(result.ms);
+	const lines = [`graphify: ${result.summary}${time ? ` in ${time}` : ""}. The ${TOOL_NAME} tool is on.`];
+	// omp mounts a tool that joins a running session at the top level, whatever its load mode.
+	if (app.settings.surface === "shell")
+		lines.push(`${TOOL_NAME} is a top-level tool for the rest of this session and a bash command from the next.`);
+	return { ok: true, lines };
+}
+
+/** Everything a repository needs for its graph to be used in omp, Claude Code and Codex. Safe to run again. */
+async function setup(cwd: string, app: App, say: Say) {
+	const version = await graphify(["--version"], cwd, app, 15_000);
+	if (version.missing) return say(INSTALL_HINT, { level: "error" });
+	const root = (await app.rootOf(cwd, true)) ?? (await findProjectRoot(cwd));
+	const tools = { run: app.run, bin: app.settings.bin };
+	// All of it before the build: a file written after it would make the new graph look out of date.
+	const steps: Step[] = [await ignoreGraph(root, app.run)];
+	const hidden = await hideFromSearch(root, app);
+	if (hidden) steps.push({ ok: true, text: ".ignore: lists graphify-out/, so searches skip the graph files" });
+	steps.push(await writeGraphifyIgnore(root), ...(await installAgents(root, tools)), await configureOmp(root));
+	const wrote = await writeRule(root);
+	steps.push(
+		wrote === "foreign"
+			? { ok: false, text: `omp: ${RULE_FILE} is not this extension's rule; it was left as it is` }
+			: { ok: true, text: `omp: shell searches point at the graph (${RULE_FILE}; /graphify rule off removes it)` },
+	);
+	const hook = await installHooks(root, tools);
+	steps.push(hook);
+
+	const built = await build(root, cwd, app, say);
+	const lines = [...built.lines, ...steps.map(step => (step.ok ? step.text : `NOT DONE  ${step.text}`))];
+	const { changed, ignored } = await sharing(root, app.run, hook.tracked === undefined ? [] : [hook.tracked]);
+	if (changed.length > 0) lines.push(`To share it, review and commit: ${changed.join(", ")}`);
+	if (ignored.length > 0) lines.push(`git ignores these, so other clones will not get them: ${ignored.join(", ")}`);
+	lines.push("Each clone runs /graphify setup once for its own graph and git hooks. New sessions pick the rest up.");
+	const done = steps.every(step => step.ok);
+	say(lines.join("\n"), { level: !built.ok ? "error" : done ? "info" : "warning" });
 }
 
 /**
@@ -495,6 +547,16 @@ async function ruleInstalled(root: string): Promise<boolean> {
 	}
 }
 
+/** Write the search rule. One that is there stays: `present` when it is this extension's, else `foreign`. */
+async function writeRule(root: string): Promise<"written" | "present" | "foreign"> {
+	const file = path.join(root, RULE_FILE);
+	const existing = await fs.readFile(file, "utf8").catch(() => null);
+	if (existing !== null) return existing.includes(RULE_MARK) ? "present" : "foreign";
+	await fs.mkdir(path.dirname(file), { recursive: true });
+	await fs.writeFile(file, RULE_TEXT);
+	return "written";
+}
+
 async function rule(action: string, cwd: string, app: App, say: Say) {
 	const root = (await app.rootOf(cwd)) ?? (await findProjectRoot(cwd));
 	const file = path.join(root, RULE_FILE);
@@ -503,15 +565,13 @@ async function rule(action: string, cwd: string, app: App, say: Say) {
 	if (action === "on") {
 		if (!(await app.rootOf(cwd)))
 			return say("Build the graph first (/graphify init): the rule points the model at it.", { level: "warning" });
-		const existing = await fs.readFile(file, "utf8").catch(() => null);
-		if (existing !== null && !existing.includes(RULE_MARK)) {
+		const wrote = await writeRule(root);
+		if (wrote === "foreign") {
 			return say(`graphify: ${tilde(file)} exists and is not this extension's rule; it was left as it is.`, {
 				level: "warning",
 			});
 		}
-		if (existing !== null) return say(`graphify search rule: already on (${tilde(file)}).`);
-		await fs.mkdir(path.dirname(file), { recursive: true });
-		await fs.writeFile(file, RULE_TEXT);
+		if (wrote === "present") return say(`graphify search rule: already on (${tilde(file)}).`);
 		return say(
 			`graphify: wrote ${tilde(file)}. From the next session (or /new), omp stops a shell grep/rg once and points at ${TOOL_NAME}.`,
 		);

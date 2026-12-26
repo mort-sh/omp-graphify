@@ -71,6 +71,27 @@ outside omp.
 > If git does not ignore `graphify-out/`, `init` adds it to `.ignore`, so omp's searches do not match inside the
 > graph's own files. git is unaffected: commit the graph or ignore it as you prefer.
 
+### Set a repository up for every agent
+
+```text
+/graphify setup
+```
+
+This does what `init` does, then writes what omp, Claude Code and Codex need to use the graph in this repository, and
+ends with the list of files to commit. It commits nothing itself, and running it again is safe.
+
+| For | What it writes |
+|---|---|
+| git | `graphify-out/` in `.gitignore`, unless the repository commits its graph, and graphify's git hooks |
+| graphify | a starting `.graphifyignore`, if there is none: agent settings, vendored and minified code stay out of the graph |
+| Claude Code | the graphify skill, search hooks in `.claude/settings.json`, and the rules through `CLAUDE.md` |
+| Codex | the graphify skill, and the rules in `AGENTS.md`, which omp reads too |
+| omp | the search rule (below), and an entry in `.omp/config.yml` so that it loads one copy of the skill, not two |
+
+The skills, hooks and rules come from graphify's own installers. A `CLAUDE.md` that imports `AGENTS.md` is left as it
+is; without a `CLAUDE.md`, one is written that imports it. The graph is not committed and git hooks usually are not
+either, so each clone runs `/graphify setup` once.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/mort-sh/branding/refs/heads/main/Icons/icon_med@0.25x.png" alt="" width="24">
 </p>
@@ -165,6 +186,7 @@ after a failed update. With `widget` off, the status line says the same in one r
 | `/graphify` | the panel (below); outside the TUI, the status as text |
 | `/graphify status` | graphify's version, the graph's size and freshness, hooks, rule and settings, as a card |
 | `/graphify init [--hooks]` | build the graph for this project |
+| `/graphify setup` | `init`, plus the skills, rules, hooks and ignore files that omp, Claude Code and Codex need |
 | `/graphify update [--force]` | rebuild it now |
 | `/graphify hooks [install\|uninstall\|status]` | graphify's git hooks |
 | `/graphify rule [on\|off\|status]` | the project rule that redirects shell searches |
@@ -256,6 +278,7 @@ src/
   tool.ts        code_graph: ops to graphify argv, answers shaped for the model
   updater.ts     single-flight background `graphify update`, staleness against git
   commands.ts    /graphify subcommands and what the panel does
+  setup.ts       what /graphify setup writes into a repository for omp, Claude Code and Codex
   ui.ts          what the status line, the box and the status card say (pure)
   panel.ts       the panel's tabs, rows and hints (pure)
   render.ts      the box, the panel and the transcript cards as omp TUI nodes

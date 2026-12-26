@@ -154,6 +154,23 @@ Verified by: omp run, both ways.
 `init` asks git about `graphify-out/graph.json`, not the directory: `git check-ignore graphify-out` exits 1 for a
 `graphify-out/` pattern while the directory does not exist yet. Verified by: run.
 
+## Setting a repository up
+
+`/graphify setup` runs graphify's project installers (`graphify install --project --platform claude`, then `codex`)
+and `graphify hook install`, and changes four things they leave behind. Observed 2026-12-26 on macOS with graphify
+0.9.95, omp 19.8.14 and Codex 0.180.0:
+
+| What graphify does | What was observed | What setup does |
+|---|---|---|
+| Creates `.claude/CLAUDE.md`, three lines naming the skill | omp reads one context file per directory and prefers this one: `omp render-system` no longer contains the repository's `AGENTS.md`. Run. | Removes it when graphify's lines are all it holds. Claude Code finds skills by directory. |
+| Installs a different skill text for each agent, under one name | omp loads both, warns of a name collision and lists the skill twice (`omp skill list`). With `skill:codex/graphify` in the project's `disabledExtensions` there is one skill and no warning; a project's list adds to the user's own. Run. | Adds that entry to `.omp/config.yml`. |
+| Adds a `PreToolUse` hook to `.codex/hooks.json` that is, in its own words, an "intentional no-op" | It runs before every shell command and changes nothing, and Codex asks for new hooks to be trusted (Codex docs). | Leaves `.codex/hooks.json` as it was. |
+| Writes this machine's Python path into the git hooks | In a hooks directory the repository commits (`core.hooksPath`), other clones get a path they do not have. The hooks then look for graphify themselves. Run, and read (`hooks.py`). | Empties the path in committed hooks only. |
+
+Codex 0.180.0 loads `.codex/skills` as well as the `.agents/skills` its documentation names (`skills/list` of
+`codex app-server`), so graphify's place for the Codex skill works. When `core.hooksPath` points outside the
+repository, graphify installs into `.git/hooks`, which git then does not run: setup reports that step as not done.
+
 ## When a graph is stale
 
 graphify 0.9.129 does not rewrite `graph.json` when an update changed nothing in the graph ("none of the N scanned

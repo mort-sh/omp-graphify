@@ -20,6 +20,8 @@ src/updater.ts      Updater (single-flight `graphify update`, dirty files, adapt
                     updates, staleness against git
 src/tool.ts         code_graph: ops, toolArgs (op -> graphify argv), answer (shaping, not-found suggestions)
 src/settings.ts     settings as JSON in omp's agent dir: mode, threshold, auto, surface, bin, widget
+src/setup.ts        what /graphify setup writes: ignore files, graphify's installers for Claude Code and Codex and what is
+                    put back after them, omp's config, git hooks
 src/commands.ts     /graphify subcommands over an injected App; the project search rule; .ignore handling; the
                     status facts (statusData) and what the panel does (panelData, panelActions)
 src/ui.ts           pure: the status line, the box under the prompt and the status card, as theme-token spans

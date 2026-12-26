@@ -18,6 +18,7 @@
 		{ "tui": "/graphify", "expect": "Overview[\\s\\S]*assist · threshold 3 · auto turn" },
 		{ "tui": "/graphify status", "expect": "graphify · [\\s\\S]*size\\s+[\\d,]+ nodes? · [\\d,]+ edges?" },
 		{ "tui": "/graphify config mode strict", "expect": "graphify mode = \"strict\"" },
+		{ "tui": "/graphify setup", "expect": "graphify · setup[\\s\\S]*Codex: skill[\\s\\S]*git hooks: rebuild the graph" },
 		{ "call": "read", "arguments": { "path": "README.md" }, "expect": "# omp-integration" }
 	]
 }
