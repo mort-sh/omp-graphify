@@ -43,7 +43,7 @@ async function rig(options: Options = {}) {
 			await writeGraph(call.cwd);
 			return ok("[graphify watch] Rebuilt: 19 nodes, 33 edges, 5 communities\n");
 		}
-		if (call.program === "graphify" && call.args[0] === "--version") return ok("graphify 0.9.129\n");
+		if (call.program === "graphify" && call.args[0] === "--version") return ok("graphify 0.9.133\n");
 		if (call.program === "graphify" && call.args[0] === "def") return ok("openPane()  src/launch.ts:L20\n");
 		return undefined;
 	});

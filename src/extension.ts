@@ -312,7 +312,8 @@ export function createExtension(deps: Deps = defaultDeps()) {
 		});
 
 		pi.registerCommand("graphify", {
-			description: "Code graph: the panel, status, init, update, hooks, rule, config, query (try /graphify help)",
+			description:
+				"Code graph: the panel, status, init, setup, update, hooks, rule, config, query (try /graphify help)",
 			getArgumentCompletions: completions,
 			handler: async (args, ctx) => {
 				const tui = ctx.mode === "tui";

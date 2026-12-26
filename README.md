@@ -71,6 +71,27 @@ outside omp.
 > If git does not ignore `graphify-out/`, `init` adds it to `.ignore`, so omp's searches do not match inside the
 > graph's own files. git is unaffected: commit the graph or ignore it as you prefer.
 
+### Set a repository up for every agent
+
+```text
+/graphify setup
+```
+
+This does what `init` does, then writes what omp, Claude Code and Codex need to use the graph in this repository, and
+ends with the list of files to commit. It commits nothing itself, and running it again is safe.
+
+| For | What it writes |
+|---|---|
+| git | `graphify-out/` in `.gitignore`, unless the repository commits its graph, and graphify's git hooks |
+| graphify | a starting `.graphifyignore`, if there is none: agent settings, vendored and minified code stay out of the graph |
+| Claude Code | the graphify skill, search hooks in `.claude/settings.json`, and the rules through `CLAUDE.md` |
+| Codex | the graphify skill, and the rules in `AGENTS.md`, which omp reads too |
+| omp | the search rule (below), and an entry in `.omp/config.yml` so that it loads one copy of the skill, not two |
+
+The skills, hooks and rules come from graphify's own installers. A `CLAUDE.md` that imports `AGENTS.md` is left as it
+is; without a `CLAUDE.md`, one is written that imports it. The graph is not committed and git hooks usually are not
+either, so each clone runs `/graphify setup` once.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/mort-sh/branding/refs/heads/main/Icons/icon_med@0.25x.png" alt="" width="24">
 </p>
@@ -165,6 +186,7 @@ after a failed update. With `widget` off, the status line says the same in one r
 | `/graphify` | the panel (below); outside the TUI, the status as text |
 | `/graphify status` | graphify's version, the graph's size and freshness, hooks, rule and settings, as a card |
 | `/graphify init [--hooks]` | build the graph for this project |
+| `/graphify setup` | `init`, plus the skills, rules, hooks and ignore files that omp, Claude Code and Codex need |
 | `/graphify update [--force]` | rebuild it now |
 | `/graphify hooks [install\|uninstall\|status]` | graphify's git hooks |
 | `/graphify rule [on\|off\|status]` | the project rule that redirects shell searches |
@@ -174,7 +196,7 @@ after a failed update. With `widget` off, the status line says the same in one r
 | `/graphify run <args>` | run the graphify CLI at the graph root: `export obsidian`, `extract`, `cluster-only`, `benchmark`, ... |
 
 <p align="center">
-  <img src="docs/images/panel.svg" alt="omp after /graphify: a panel titled Graphify with the tabs Overview, Settings, Graph and Help. The Overview tab lists graph up to date (selected), size 19 nodes, 33 edges, 5 communities, 4 code files, built outside git, hooks not installed, rule off, mode assist with threshold 3 and auto turn, the tool, graphify 0.9.129, the output directory and the settings file. The hint row reads: enter update now, up and down move, left and right tabs, escape close." width="809">
+  <img src="docs/images/panel.svg" alt="omp after /graphify: a panel titled Graphify with the tabs Overview, Settings, Graph and Help. The Overview tab lists graph up to date (selected), size 19 nodes, 33 edges, 5 communities, 4 code files, built outside git, hooks not installed, rule off, mode assist with threshold 3 and auto turn, the tool, graphify 0.9.133, the output directory and the settings file. The hint row reads: enter update now, up and down move, left and right tabs, escape close." width="809">
 </p>
 
 The panel opens on the Overview tab. ←→ switch tabs and ↑↓ pick a row; Enter acts on it: update the graph (or build
@@ -188,7 +210,7 @@ panel open, and Escape closes it.
 </p>
 
 <p align="center">
-  <img src="docs/images/status.svg" alt="omp after /graphify status: a card titled graphify · up to date · 19 nodes, listing graph up to date, size 19 nodes, 33 edges, 5 communities, 4 code files, built outside git, hooks not installed, rule off, mode assist with threshold 3 and auto turn, code_graph as a top-level tool, graphify 0.9.129, the output directory and the settings file." width="809">
+  <img src="docs/images/status.svg" alt="omp after /graphify status: a card titled graphify · up to date · 19 nodes, listing graph up to date, size 19 nodes, 33 edges, 5 communities, 4 code files, built outside git, hooks not installed, rule off, mode assist with threshold 3 and auto turn, code_graph as a top-level tool, graphify 0.9.133, the output directory and the settings file." width="809">
 </p>
 
 A one-line answer is a notification; a report like the one above is a card in the transcript that the model does not
@@ -256,6 +278,7 @@ src/
   tool.ts        code_graph: ops to graphify argv, answers shaped for the model
   updater.ts     single-flight background `graphify update`, staleness against git
   commands.ts    /graphify subcommands and what the panel does
+  setup.ts       what /graphify setup writes into a repository for omp, Claude Code and Codex
   ui.ts          what the status line, the box and the status card say (pure)
   panel.ts       the panel's tabs, rows and hints (pure)
   render.ts      the box, the panel and the transcript cards as omp TUI nodes
@@ -272,13 +295,13 @@ docs/            findings.md, images/ (generated)
 The pictures in this README are not hand-drawn. `scripts/screenshots.ts` starts the omp this repository is locked to
 in a pseudo-terminal with the extension loaded, types one prompt per picture, and converts the terminal's cells to
 SVG with `scripts/term-svg.ts`. Two things stand in for the outside world: the model is a scripted stand-in that
-makes the tool calls each scene lists, and graphify is a replay of what graphify 0.9.129 printed for the same
+makes the tool calls each scene lists, and graphify is a replay of what graphify 0.9.133 printed for the same
 commands in the same project (`bun run fixtures` records it, and a test compares the recording with the installed
 graphify). The script draws only the window frame, cuts off omp's banner above the prompt, sets the elapsed time
-omp prints under a shell command to `40ms` and blanks the one it sometimes adds to the command's header; everything
-else is what omp drew. Two runs give identical files, and
-`bun scripts/screenshots.ts --check`, part of the release gate, fails when a picture differs from what omp draws now.
-Pictures are generated on Linux.
+omp prints under a shell command to `40ms`, blanks the one it sometimes adds to the command's header, and spells the
+control key `Ctrl+` where omp on macOS shows `⌃`; everything else is what omp drew. Two runs give identical files, on
+macOS and on Linux, and `bun scripts/screenshots.ts --check`, part of the release gate, fails when a picture differs
+from what omp draws now.
 
 Contributor and agent guidelines are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md); the
 measurements behind the design, and what is still unmeasured, are in [docs/findings.md](docs/findings.md).

@@ -33,7 +33,7 @@ function graphifyReply(over: (call: Call) => ReturnType<Reply> = () => undefined
 		if (custom) return custom;
 		if (call.program !== "graphify") return undefined;
 		const [sub, action] = call.args;
-		if (sub === "--version") return ok("graphify 0.9.129\n");
+		if (sub === "--version") return ok("graphify 0.9.133\n");
 		if (sub === "update") {
 			await writeGraph(call.cwd);
 			return ok("[graphify watch] Rebuilt: 19 nodes, 33 edges, 5 communities\n");
@@ -87,6 +87,7 @@ test("words groups quoted text; completions follow the subcommand", () => {
 		"now",
 	]);
 	expect(completions("")?.map(item => item.value)).toContain("init");
+	expect(completions("se")).toEqual([{ label: "setup", value: "setup" }]);
 	expect(completions("up")).toEqual([{ label: "update", value: "update" }]);
 	expect(completions("config ")?.map(item => item.label)).toEqual([
 		"mode",
@@ -110,7 +111,7 @@ test("status without a graph points at init", async () => {
 	await r.command("");
 	expect(r.said).toHaveLength(1);
 	expect(r.said[0]?.text).toBe(
-		"graphify 0.9.129\nNo code graph in this project. Build one with /graphify init.\n" +
+		"graphify 0.9.133\nNo code graph in this project. Build one with /graphify init.\n" +
 			"mode assist (threshold 3), auto turn, code_graph as a top-level tool",
 	);
 });
@@ -186,6 +187,46 @@ test("init --hooks installs graphify's git hooks; a failed build is reported", a
 	await failing.command("init");
 	expect(failing.said[1]).toEqual({ text: "graphify: the build failed: ValueError: no files", level: "error" });
 	expect(failing.seen.synced).toBe(0);
+});
+
+test("setup writes the files before it builds, then says what to commit", async () => {
+	const r = await rig({
+		reply: call => (call.program === "git" ? realRun("git", call.args, { cwd: call.cwd }) : undefined),
+	});
+	await fs.rm(path.join(r.root, ".git"), { recursive: true });
+	Bun.spawnSync(["git", "init", "-q"], { cwd: r.root });
+	await r.command("setup");
+	const calls = r.graphifyCalls();
+	expect(calls.at(-1)).toBe("update .");
+	expect(calls).toContain("install --project --platform claude");
+	expect(calls).toContain("install --project --platform codex");
+	expect(calls).toContain("hook install");
+	const report = r.said.at(-1)!.text;
+	expect(report).toStartWith("graphify: 19 nodes, 33 edges, 5 communities. The code_graph tool is on.");
+	expect(report).toContain("To share it, review and commit: .gitignore, .graphifyignore,");
+	expect(await fs.readFile(path.join(r.root, RULE_FILE), "utf8")).toBe(RULE_TEXT);
+	// git ignores the graph now, so searches need no .ignore.
+	expect(await Bun.file(path.join(r.root, ".ignore")).exists()).toBe(false);
+	expect(r.seen).toEqual({ synced: 1, refreshed: 1 });
+});
+
+test("setup reports a step that failed, a failed build and a missing graphify", async () => {
+	const partly = await rig({ reply: call => (call.args.at(-1) === "codex" ? ok("error: no", 1) : undefined) });
+	await partly.command("setup");
+	expect(partly.said.at(-1)?.level).toBe("warning");
+	expect(partly.said.at(-1)?.text).toContain("NOT DONE  Codex: graphify's installer failed: error: no");
+
+	const unbuilt = await rig({
+		reply: call => (call.args[0] === "update" ? ok("ValueError: no files", 1) : undefined),
+	});
+	await unbuilt.command("setup");
+	expect(unbuilt.said.at(-1)?.level).toBe("error");
+	expect(unbuilt.said.at(-1)?.text).toStartWith("graphify: the build failed: ValueError: no files\n");
+
+	const none = await rig({ reply: call => (call.program === "graphify" ? missing : undefined) });
+	await none.command("setup");
+	expect(none.said).toEqual([{ text: INSTALL_HINT, level: "error" }]);
+	expect(await Bun.file(path.join(none.root, ".graphifyignore")).exists()).toBe(false);
 });
 
 test("hideFromSearch leaves a git-ignored graph and an existing entry alone, and appends to an existing .ignore", async () => {
