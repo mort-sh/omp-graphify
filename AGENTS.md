@@ -32,7 +32,7 @@ src/settings-panel.ts the settings panel shared by the mort-sh extensions (CONTR
 src/extension.ts    the omp glue: createExtension(deps) registers the tool, hooks and command
 scripts/bench.ts    index timings and wrong-name recall against a project with a graph (docs/findings.md)
 scripts/screenshots.ts regenerates the README pictures from omp's own screen; `--check` fails on stale pictures
-scripts/test.ts     `bun run test`: `bun test`, with `--isolate=modules` on Bun 1.5 and later
+scripts/test.ts     `bun run test`: `bun test`, with `--isolate` on Bun 1.5 and later
 scripts/term-svg.ts terminal cells to framed SVG (vendored from the make-readme skill, as in the sibling extensions)
 scripts/fixtures.ts records test/fixtures/graph.json and cli.json from the installed graphify; `--check` compares
 scripts/release.ts, scripts/omp-integration.ts   shared with the other mort-sh extensions (CONTRIBUTING.md)
