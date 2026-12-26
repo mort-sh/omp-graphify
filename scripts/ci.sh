@@ -12,7 +12,7 @@ set -eu
 # Git sets some of these for hooks and make the rest for its children. Left in, they would point the copy's git
 # elsewhere, or narrow what the jobs run and still record a pass.
 # shellcheck disable=SC2046 # one name per word
-unset $(git rev-parse --local-env-vars) MAKEFLAGS MFLAGS MAKELEVEL DRY ARGS QUICK
+unset $(git rev-parse --local-env-vars) MAKEFLAGS MFLAGS MAKELEVEL DRY ARGS QUICK COMMIT
 commit="$(git rev-parse --verify --quiet "$1^{commit}")" || { echo "ci: no commit '$1' here" >&2; exit 2; }
 shift
 main="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD || echo origin/main)"
