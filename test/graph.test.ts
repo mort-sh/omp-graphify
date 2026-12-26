@@ -14,7 +14,7 @@ test("the fixture is what graphify builds from the fixture project", async () =>
 		communities: 5,
 		files: 4,
 		builtAtCommit: null,
-		graphifyVersion: "0.9.129",
+		graphifyVersion: "0.9.133",
 	});
 	expect(index.hasFile("src/launch.ts")).toBe(true);
 	expect(index.hasFile("src\\launch.ts")).toBe(true);

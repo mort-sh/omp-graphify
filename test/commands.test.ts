@@ -33,7 +33,7 @@ function graphifyReply(over: (call: Call) => ReturnType<Reply> = () => undefined
 		if (custom) return custom;
 		if (call.program !== "graphify") return undefined;
 		const [sub, action] = call.args;
-		if (sub === "--version") return ok("graphify 0.9.129\n");
+		if (sub === "--version") return ok("graphify 0.9.133\n");
 		if (sub === "update") {
 			await writeGraph(call.cwd);
 			return ok("[graphify watch] Rebuilt: 19 nodes, 33 edges, 5 communities\n");
@@ -111,7 +111,7 @@ test("status without a graph points at init", async () => {
 	await r.command("");
 	expect(r.said).toHaveLength(1);
 	expect(r.said[0]?.text).toBe(
-		"graphify 0.9.129\nNo code graph in this project. Build one with /graphify init.\n" +
+		"graphify 0.9.133\nNo code graph in this project. Build one with /graphify init.\n" +
 			"mode assist (threshold 3), auto turn, code_graph as a top-level tool",
 	);
 });

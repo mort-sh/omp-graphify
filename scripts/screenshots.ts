@@ -9,10 +9,10 @@
 //   - the model is a scripted stand-in on 127.0.0.1 that makes the tool calls each scene lists and then says its line;
 //   - graphify is test/fixtures/graphify-replay.ts, which replays what graphify printed for the same commands in the
 //     same project (`bun scripts/fixtures.ts` records them, and a test compares them with the installed graphify).
-// The script itself draws only the window frame. It changes two things in what omp drew, so that two runs give
-// identical files: the elapsed time omp prints under a shell command is set to 40ms, and the one it sometimes adds to
-// the command's header is blanked. Rows above the prompt (omp's banner,
-// with a tip chosen at random) are cut off.
+// The script itself draws only the window frame. It changes three things in what omp drew, so that two runs give
+// identical files, on macOS and on Linux: the elapsed time omp prints under a shell command is set to 40ms, the one it
+// sometimes adds to the command's header is blanked, and the control key reads `Ctrl+` where macOS shows `⌃`. Rows
+// above the prompt (omp's banner, with a tip chosen at random) are cut off.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,7 +38,7 @@ const REPO = join(import.meta.dir, "..");
 const OMP = join(REPO, "node_modules", ".bin", "omp");
 const REPLAY = join(REPO, "test", "fixtures", "graphify-replay.ts");
 /** A fixed place, so the directory omp shows in its status line is the same on every run. */
-const PROJECT = join(tmpdir(), "pane-app");
+const PROJECT = "/tmp/pane-app";
 const MARKER = ".omp-graphify-screenshots";
 const MODEL = "stub-model";
 const ROWS = 70;
@@ -322,6 +322,23 @@ function steadyHeaders(grid: Grid): void {
 	}
 }
 
+/** omp names the control key `⌃` on macOS and `Ctrl+` elsewhere: spell it out, taking the room from the blanks after. */
+function steadyKeys(grid: Grid): void {
+	for (const row of grid) {
+		const at = row.findIndex(cell => cell.ch === "⌃");
+		if (at < 0) continue;
+		const end = row.findIndex((cell, x) => x > at && cell.ch === "⟧") + 1;
+		const spelled = [..."Ctrl+"].map(ch => ({ ...(row[at] as Cell), ch }));
+		const extra = spelled.length - 1;
+		check(
+			end > 0 && row.slice(end, end + extra).every(cell => cell.ch === " "),
+			"a control key is not in a button with room after it",
+		);
+		row.splice(end, extra);
+		row.splice(at, 1, ...spelled);
+	}
+}
+
 const has = (grid: Grid, text: string) => check(locate(grid, text).length > 0, `the picture lacks "${text}"`);
 const lacks = (grid: Grid, text: string) => check(locate(grid, text).length === 0, `the picture shows "${text}"`);
 /** `text` and `also` appear on the same row. */
@@ -415,7 +432,7 @@ const SCENES: Scene[] = [
 			once(grid, "not installed · /graphify hooks install");
 			once(grid, "assist · threshold 3 · auto turn");
 			once(grid, "code_graph as a top-level tool");
-			once(grid, "0.9.129");
+			once(grid, "0.9.133");
 		},
 	},
 	{
@@ -468,6 +485,7 @@ if (import.meta.main) {
 		const grid = crop(captured, scene);
 		steadyDurations(grid);
 		steadyHeaders(grid);
+		steadyKeys(grid);
 		scene.expect(grid);
 		const svg = gridSvg(scene.title, grid);
 		const file = join(outDir, `${scene.name}.svg`);

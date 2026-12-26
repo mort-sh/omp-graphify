@@ -37,7 +37,7 @@ scripts/term-svg.ts terminal cells to framed SVG (vendored from the make-readme 
 scripts/fixtures.ts records test/fixtures/graph.json and cli.json from the installed graphify; `--check` compares
 scripts/release.ts, scripts/omp-integration.ts   shared with the other mort-sh extensions (CONTRIBUTING.md)
 test/               bun:test suites; helpers.ts = fixture graph, temp projects, scripted Run
-test/fixtures/      project/ is a tiny codebase; graph.json is what graphify 0.9.129 builds from it; cli.json is
+test/fixtures/      project/ is a tiny codebase; graph.json is what graphify 0.9.133 builds from it; cli.json is
                     what it prints for a few commands there; graphify-replay.ts replays those as a stand-in CLI
 docs/images/        generated README pictures (hero, strict, init, status, panel, panel-graph): never hand-edit
 docs/findings.md    measurements, the omp mechanisms tried, decisions, and what was not measured
@@ -55,7 +55,7 @@ docs/findings.md    measurements, the omp mechanisms tried, decisions, and what 
 | `bun run verify` | check + lint + test. **"Done" means you ran this and it passed.** |
 | `bun scripts/omp-integration.ts [--docker]` | Real omp sessions with the installed extension (needs graphify on `PATH`; `--docker` installs it) |
 | `bun scripts/bench.ts <project> [--cli]` | Re-measure the index on a project that has `graphify-out/graph.json` |
-| `bun run screenshots` | Regenerate `docs/images/*.svg` from the real omp TUI (deterministic on Linux; commit the result) |
+| `bun run screenshots` | Regenerate `docs/images/*.svg` from the real omp TUI (the same on macOS and Linux; commit the result) |
 | `bun run fixtures` | Re-record the fixture graph and graphify's answers (needs graphify on `PATH`) |
 | `bun scripts/release.ts check` | The release gate: verify, then the picture check |
 | `make ci` | Every CI job on the last commit; `git push` runs most of them first (CONTRIBUTING.md, "Checks") |
