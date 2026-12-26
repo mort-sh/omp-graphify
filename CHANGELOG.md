@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-26
+
 - `/graphify setup` prepares a repository for omp, Claude Code and Codex in one go: it builds the graph and adds the graphify skills, the agents' rules, Claude Code's search hooks, the search rule, the git hooks, `.graphifyignore` and the `.gitignore` entry, then lists what to commit. Running it again is safe.
 
 ## 0.3.0 - 2026-12-20
